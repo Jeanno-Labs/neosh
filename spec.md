@@ -40,6 +40,8 @@ hands a line to another shell. What neosh adds is below.
   what it needs (Node 22 or newer) when it is missing; neosh stays installed
   either way, and the installer says how to try again.
   `NEOSH_INSTALL_NAVI=no` leaves navi out and says how to install it.
+- NSH-86: `install.sh`'s last line, after the login shell question, is
+  what to type next: `Now type neosh to start it.`, bold in a terminal.
 - NSH-64: Piped from curl, `install.sh` needs no Rust when there is a
   release for the machine: it downloads `neosh-<target>.tar.gz` for macOS
   (arm64, x86_64) or Linux (x86_64, arm64) from the latest GitHub release
@@ -165,7 +167,10 @@ hands a line to another shell. What neosh adds is below.
   start `$SHELL`: so then, and when neosh already is the login shell,
   `launchctl setenv SHELL <neosh>` tells launchd, and it is said that new
   Terminal windows start neosh and an app already open does once quit
-  (⌘Q) and opened again. No says how to do it
+  (⌘Q) and opened again. A tmux server already running keeps the shell
+  it started with, so it is told too (`tmux set-option -g default-shell`,
+  which never starts a server) and it is said that new tmux windows start
+  neosh. No says how to do it
   later. The installer asks on the terminal even when piped from curl,
   and without one does not ask; `NEOSH_LOGIN_SHELL=yes` or `no` answers
   it.
@@ -184,7 +189,8 @@ hands a line to another shell. What neosh adds is below.
   install and setup, in an order that never leaves a terminal without a
   shell: neosh as the login shell is changed back first (`chsh -s` to
   `NEOSH_SHELL_BACK`, else `/bin/zsh` on macOS and `/bin/bash` elsewhere,
-  and launchd told as NSH-80 does), and if that is declined or fails
+  and launchd and a running tmux server whose shell is neosh told as
+  NSH-80 does), and if that is declined or fails
   nothing is removed. Then neosh in the install directory (only a neosh,
   as NSH-14) and the clone it was built from; then, asked, `~/.neoshrc`,
   `~/.neosh_history` and `~/.neosh` are moved to

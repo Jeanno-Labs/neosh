@@ -706,6 +706,7 @@ fn setup_makes_neosh_the_login_shell_on_yes() {
         ("sudo", "#!/bin/sh\necho \"SUDO: $* <$(cat)>\" >> \"$HOME/navi.log\"\n"),
         ("chsh", "#!/bin/sh\necho \"CHSH: $*\" >> \"$HOME/navi.log\"\n"),
         ("launchctl", "#!/bin/sh\necho \"LAUNCHCTL: $*\" >> \"$HOME/navi.log\"\n"),
+        ("tmux", "#!/bin/sh\necho \"TMUX: $*\" >> \"$HOME/navi.log\"\n"),
     ] {
         let path = home.0.join("bin").join(name);
         std::fs::write(&path, body).unwrap();
@@ -719,6 +720,9 @@ fn setup_makes_neosh_the_login_shell_on_yes() {
     assert!(log.contains(&format!("SUDO: tee -a /etc/shells <{me}>")), "{log}");
     assert!(log.contains(&format!("CHSH: -s {me}")), "{log}");
     assert!(screen.contains("neosh is your login shell."), "{screen}");
+    // A running tmux server is told too.
+    assert!(log.contains(&format!("TMUX: set-option -g default-shell {me}")), "{log}");
+    assert!(screen.contains("New tmux windows start neosh too."), "{screen}");
     // On macOS, apps opened from now on are handed neosh as SHELL.
     if cfg!(target_os = "macos") {
         assert!(log.contains(&format!("LAUNCHCTL: setenv SHELL {me}")), "{log}");

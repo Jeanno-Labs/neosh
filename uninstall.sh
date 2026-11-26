@@ -55,6 +55,10 @@ case "$current" in
       if [ "$(uname -s)" = Darwin ] && launchctl setenv SHELL "$back" 2>/dev/null; then
         say "New Terminal windows start $back; an app already open (Ghostty, iTerm) does once you quit it (Cmd-Q) and open it again."
       fi
+      if command -v tmux >/dev/null 2>&1 && [ "$(tmux show-options -gv default-shell 2>/dev/null)" = "$current" ] \
+        && tmux set-option -g default-shell "$back" >/dev/null 2>&1; then
+        say "New tmux windows start $back."
+      fi
     else
       fail "neosh is still your login shell, so it is not removed (terminals would have no shell). Run: chsh -s $back"
     fi

@@ -391,6 +391,16 @@ fn tell_apps(me: &str) {
     } else {
         println!("{}", dim("· New terminal windows start neosh; apps already open may keep their shell until you log out and back in."));
     }
+    if tell_tmux(me) {
+        println!("{}", dim("· New tmux windows start neosh too."));
+    }
+}
+
+/// NSH-80: a running tmux server keeps the shell it started with. Never starts one.
+fn tell_tmux(shell: &str) -> bool {
+    find("tmux").is_some_and(|tmux| {
+        Command::new(tmux).args(["set-option", "-g", "default-shell", shell]).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success())
+    })
 }
 
 /// NSH-84: starship's looks that draw no icons from a Nerd Font.

@@ -167,7 +167,6 @@ if ! command -v navi >/dev/null 2>&1 && [ ! -x "$bin_dir/navi" ]; then
   fi
 fi
 say ""
-say "Try it: neosh"
 # NSH-80: neosh as the login shell, asked on the terminal (stdin may be this
 # script, piped from curl); no unless yes.
 later() {
@@ -182,6 +181,10 @@ tell_apps() {
     say "New Terminal windows start neosh. An app already open (Ghostty, iTerm) does once you quit it (Cmd-Q) and open it again."
   else
     say "New terminal windows start neosh; apps already open may keep their shell until you log out and back in."
+  fi
+  # A running tmux server keeps the shell it started with; set-option never starts one.
+  if command -v tmux >/dev/null 2>&1 && tmux set-option -g default-shell "$target" >/dev/null 2>&1; then
+    say "New tmux windows start neosh too."
   fi
 }
 if [ "$current" = "$target" ]; then
@@ -209,4 +212,11 @@ else
       ;;
     *) later ;;
   esac
+fi
+# NSH-86: the last line says what to type next.
+say ""
+if [ -t 1 ]; then
+  printf '\033[1m%s\033[0m\n' "Now type neosh to start it."
+else
+  say "Now type neosh to start it."
 fi
