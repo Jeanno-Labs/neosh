@@ -209,8 +209,7 @@ dependencies = [
 [[package]]
 name = "brush-builtins"
 version = "0.2.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6eb8b0b70385d3c49e28e0f951dd9986393ecdee404cd6166902e685f83e4cf0"
+source = "git+https://github.com/Jeanno/brush?branch=neosh#d58aa6aacd0c9293ab43fb9c9c6dedbfd5aa0c3c"
 dependencies = [
  "brush-core",
  "brush-parser",
@@ -234,7 +233,7 @@ dependencies = [
 [[package]]
 name = "brush-core"
 version = "0.5.0"
-source = "git+https://github.com/Jeanno/brush?branch=neosh#00b07a2bf34e84c06f0b7bd6a680fad2c956fa8c"
+source = "git+https://github.com/Jeanno/brush?branch=neosh#d58aa6aacd0c9293ab43fb9c9c6dedbfd5aa0c3c"
 dependencies = [
  "async-recursion",
  "async-trait",
@@ -288,7 +287,7 @@ dependencies = [
 [[package]]
 name = "brush-parser"
 version = "0.4.0"
-source = "git+https://github.com/Jeanno/brush?branch=neosh#00b07a2bf34e84c06f0b7bd6a680fad2c956fa8c"
+source = "git+https://github.com/Jeanno/brush?branch=neosh#d58aa6aacd0c9293ab43fb9c9c6dedbfd5aa0c3c"
 dependencies = [
  "bon",
  "cached",
@@ -696,7 +695,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "39cab71617ae0d63f51a36d69f866391735b51691dbda63cf6f96d042b63efeb"
 dependencies = [
  "libc",
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -1312,7 +1311,7 @@ version = "0.50.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7957b9740744892f114936ab4a57b3f487491bbeafaf8083688b16841a4240e5"
 dependencies = [
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -1761,7 +1760,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys",
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -2024,7 +2023,7 @@ dependencies = [
  "getrandom",
  "once_cell",
  "rustix",
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -2034,7 +2033,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "230a1b821ccbd75b185820a1f1ff7b14d21da1e442e22c0863ea5f08771a8874"
 dependencies = [
  "rustix",
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

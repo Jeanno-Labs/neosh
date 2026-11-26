@@ -27,8 +27,9 @@ lto = "thin"
 #
 # brush-core 0.5.0 from neosh's fork, branch `neosh`: fixes to brush's engine
 # that neosh needs, each a commit on top of brush-core-v0.5.0 (README,
-# "brush"). brush-parser comes with it, so the two always match.
+# "brush"). brush-parser and brush-builtins come with it, so all three match.
 [patch.crates-io]
 brush-interactive = { path = "vendor/brush-interactive" }
 brush-core = { git = "https://github.com/Jeanno/brush", branch = "neosh" }
 brush-parser = { git = "https://github.com/Jeanno/brush", branch = "neosh" }
+brush-builtins = { git = "https://github.com/Jeanno/brush", branch = "neosh" }
