@@ -194,7 +194,8 @@ hands a line to another shell. What neosh adds is below.
   and said so.
 - NSH-84: A starship look draws icons from a Nerd Font (all but
   `plain-text-symbols`, `no-nerd-font` and `pure-preset`). Chosen in
-  setup, in Ghostty (`TERM_PROGRAM=ghostty`, which draws the icons itself)
+  setup, in Ghostty (`TERM_PROGRAM=ghostty`, or `GHOSTTY_RESOURCES_DIR`
+  set, as inside tmux started from Ghostty; it draws the icons itself)
   that is said and nothing done. Elsewhere, with no Nerd Font installed
   (a font file named so in the user's or system's font folders), setup
   installs JetBrainsMono Nerd Font without asking (`brew install --cask
@@ -203,6 +204,11 @@ hands a line to another shell. What neosh adds is below.
   Terminal? [Y/n]` and on yes sets the font of Terminal's default profile
   (`osascript`), so new windows show the icons; in other terminals, and on
   no, it says which font to choose where.
+- NSH-85: Setup installs with this Mac's own Homebrew, the first on
+  `PATH` that is not, on Apple silicon, an Intel one left in `/usr/local`
+  (which `PATH` often finds first and which asks for a password). Each install is one line (`· brew install starship`),
+  never asks anything (it runs without a terminal, so sudo cannot
+  prompt), and shows Homebrew's last lines only when it fails.
 
 ## The language
 

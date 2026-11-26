@@ -305,9 +305,8 @@ const INSTALL_STARSHIP: &str = "curl -sS https://starship.rs/install.sh | sh";
 /// is one, else by starship's installer into `~/.local/bin`; where it is.
 fn install_starship() -> Option<PathBuf> {
     println!("\nstarship draws this prompt and is not installed; installing it…");
-    if let Some(brew) = find("brew") {
-        println!("{}", dim("· brew install starship"));
-        let ok = Command::new(&brew).args(["install", "starship"]).status().is_ok_and(|s| s.success());
+    if let Some(brew) = brew() {
+        let ok = brew_install(&brew, &["starship"]);
         let beside = brew.parent().map(|d| d.join("starship")).filter(|p| p.is_file());
         if let Some(bin) = find("starship").or(beside).filter(|_| ok) {
             return Some(bin);
@@ -423,7 +422,7 @@ fn nerd_font(preset: Option<&str>) {
         return;
     }
     let app = std::env::var("TERM_PROGRAM").unwrap_or_default();
-    if app == "ghostty" {
+    if in_ghostty(&app, std::env::var_os("GHOSTTY_RESOURCES_DIR").is_some()) {
         println!("{}", dim("· Ghostty draws the icons itself; no font to install."));
         return;
     }
@@ -431,10 +430,7 @@ fn nerd_font(preset: Option<&str>) {
     let (postscript, said) = NERD_FONT;
     if !has_nerd_font(home.as_deref()) {
         println!("\nThis look draws icons from a Nerd Font, and none is installed; installing {said}…");
-        let installed = find("brew").is_some_and(|brew| {
-            println!("{}", dim(&format!("· brew install --cask {NERD_FONT_CASK}")));
-            Command::new(brew).args(["install", "--cask", NERD_FONT_CASK]).status().is_ok_and(|s| s.success())
-        });
+        let installed = brew().is_some_and(|brew| brew_install(&brew, &["--cask", NERD_FONT_CASK]));
         if !installed {
             println!("Install a Nerd Font from https://www.nerdfonts.com and choose it in your terminal's settings,");
             println!("{}", dim("or pick plain-text-symbols or no-nerd-font: neosh --setup"));
@@ -760,6 +756,51 @@ fn find(program: &str) -> Option<PathBuf> {
     std::env::var_os("PATH").and_then(|path| std::env::split_paths(&path).map(|d| d.join(program)).find(|p| p.is_file()))
 }
 
+/// NSH-85: the first Homebrew on PATH that is this Mac's own: on Apple
+/// silicon not an Intel one left in /usr/local, which asks for a password.
+fn brew() -> Option<PathBuf> {
+    let path = std::env::var_os("PATH")?;
+    native_brew(cfg!(all(target_os = "macos", target_arch = "aarch64")), std::env::split_paths(&path).map(|d| d.join("brew")).filter(|p| p.is_file()))
+}
+
+fn native_brew(apple_silicon: bool, mut on_path: impl Iterator<Item = PathBuf>) -> Option<PathBuf> {
+    on_path.find(|b| !(apple_silicon && b.starts_with("/usr/local")))
+}
+
+/// NSH-85: `brew install <args>`, said in one line; it never asks (no
+/// terminal for sudo) and its output is shown only when it fails.
+fn brew_install(brew: &Path, args: &[&str]) -> bool {
+    println!("{}", dim(&format!("· brew install {}", args.join(" "))));
+    let mut command = Command::new(brew);
+    command.arg("install").args(args).env("NONINTERACTIVE", "1").env("HOMEBREW_NO_ENV_HINTS", "1").stdin(Stdio::null());
+    // SAFETY: setsid is async-signal-safe; it only leaves the terminal, so sudo cannot prompt.
+    unsafe {
+        use std::os::unix::process::CommandExt as _;
+        command.pre_exec(|| {
+            libc::setsid();
+            Ok(())
+        });
+    }
+    match command.output() {
+        Ok(out) if out.status.success() => true,
+        Ok(out) => {
+            let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+            let lines: Vec<&str> = text.lines().filter(|l| !l.trim().is_empty()).collect();
+            for line in &lines[lines.len().saturating_sub(6)..] {
+                println!("  {}", dim(line));
+            }
+            false
+        }
+        Err(_) => false,
+    }
+}
+
+/// NSH-84: whether the terminal is Ghostty, which draws the icons itself,
+/// also inside tmux, where TERM_PROGRAM is tmux's but Ghostty's variables stay.
+fn in_ghostty(term_program: &str, ghostty_resources: bool) -> bool {
+    term_program == "ghostty" || ghostty_resources
+}
+
 fn tilde(path: &Path) -> String {
     match std::env::var_os("HOME").map(PathBuf::from) {
         Some(home) if path.starts_with(&home) => format!("~/{}", path.strip_prefix(&home).unwrap().display()),
@@ -802,5 +843,23 @@ mod tests {
         assert_eq!((o.look, o.preset.as_deref()), (Some(Look::Starship), Some("tokyo-night")));
         assert_eq!(args(&["--look", "starship"]).unwrap().look, Some(Look::Starship));
         assert!(args(&["--what"]).is_err());
+    }
+
+    #[test]
+    fn setup_uses_this_macs_own_homebrew() {
+        let found = |silicon: bool, on_path: &[&str]| native_brew(silicon, on_path.iter().map(PathBuf::from));
+        let (intel, arm) = ("/usr/local/bin/brew", "/opt/homebrew/bin/brew");
+        assert_eq!(found(true, &[intel, arm]), Some(PathBuf::from(arm)));
+        assert_eq!(found(true, &[intel]), None);
+        assert_eq!(found(false, &[intel, arm]), Some(PathBuf::from(intel)));
+        assert_eq!(found(true, &[]), None);
+    }
+
+    #[test]
+    fn ghostty_is_known_inside_tmux() {
+        assert!(in_ghostty("ghostty", false));
+        assert!(in_ghostty("tmux", true));
+        assert!(!in_ghostty("tmux", false));
+        assert!(!in_ghostty("Apple_Terminal", false));
     }
 }
