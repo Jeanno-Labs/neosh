@@ -1,7 +1,7 @@
 # brush-interactive, as neosh uses it
 
 This is [brush-interactive](https://github.com/reubeno/brush) 0.4.0 from
-crates.io (MIT, see LICENSE), with four changes. The first: `src/reedline/validator.rs`
+crates.io (MIT, see LICENSE), with five changes. The first: `src/reedline/validator.rs`
 takes a hook, `set_completes`, that neosh uses to say a line for navi is
 complete even when bash would read it as unfinished (`?what's wrong`, whose
 `'` opens a quote). Without it, Enter on such a line waits for more input. The same check
@@ -16,5 +16,16 @@ mode (NSH-54) has used it.
 A fourth, `src/numbers.rs`: the prompts get `\#` and `\!` put in before
 brush expands them, and a prompt brush cannot expand is drawn plain
 rather than ending the shell (NSH-72).
+
+A fifth, `src/reedline/edit_mode.rs` and `src/reedline/input_backend.rs`:
+`set -o vi` is honoured (NSH-88). The backend tells the bindings the shell's
+`vi` option before each line, and they build reedline's `Vi` (insert mode
+on the emacs bindings, so `bind -x` still works) or `Emacs`. Esc in vi's
+normal mode goes to a command bound to Esc, so navi mode can be left. The
+cursor is a bar or a block by mode, and the terminal's own once a line is
+read. The `reedline` feature takes `crossterm` for the cursor shapes.
+In vi mode ^E opens reedline's buffer editor (NSH-89), set before each line
+from the shell's `$VISUAL`/`$EDITOR`, `PATH` and exported variables; readline's
+`edit-and-execute-command` is that editor and then Enter.
 
 To move to a newer brush, copy the new crate here and make the same changes.

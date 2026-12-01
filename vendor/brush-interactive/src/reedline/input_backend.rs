@@ -8,6 +8,8 @@ use crate::{InputBackend, ReadResult, ShellError, input_backend::InteractiveProm
 /// and reporting results to standard output and standard error streams.
 pub struct ReedlineInputBackend {
     reedline: Option<reedline::Reedline>,
+    /// neosh: told `set -o vi` before each line.
+    bindings: std::sync::Arc<tokio::sync::Mutex<edit_mode::UpdatableBindings>>,
 }
 
 const COMPLETION_MENU_NAME: &str = "completion_menu";
@@ -78,7 +80,13 @@ impl ReedlineInputBackend {
             .with_hinter(Box::new(hinter))
             .with_menu(reedline::ReedlineMenu::EngineCompleter(completion_menu))
             .with_edit_mode(Box::new(mutable_edit_mode))
-            .with_history(Box::new(history));
+            .with_history(Box::new(history))
+            // neosh: a block in vi's normal mode, a bar in insert mode.
+            .with_cursor_config(reedline::CursorConfig {
+                vi_insert: Some(crossterm::cursor::SetCursorStyle::SteadyBar),
+                vi_normal: Some(crossterm::cursor::SetCursorStyle::SteadyBlock),
+                emacs: None,
+            });
 
         // If requested, apply some additional niceties.
         if !options.disable_highlighting && !options.disable_color {
@@ -89,11 +97,12 @@ impl ReedlineInputBackend {
             tokio::runtime::Handle::current().block_on(shell_ref.lock())
         });
 
-        shell.set_key_bindings(Some(updatable_bindings));
+        shell.set_key_bindings(Some(updatable_bindings.clone()));
         drop(shell);
 
         Ok(Self {
             reedline: Some(reedline),
+            bindings: updatable_bindings,
         })
     }
 }
@@ -108,6 +117,7 @@ impl Drop for ReedlineInputBackend {
         // some not-yet-flushed terminal control sequences. This isn't theoretical; we've
         // actively seen this in various cases where a panic occurs with Reedline::read_line()
         // on the stack.
+        let _ = std::fs::remove_file(line_file());
         if std::thread::panicking() {
             let reedline = std::mem::take(&mut self.reedline);
             std::mem::forget(reedline);
@@ -123,11 +133,34 @@ impl InputBackend for ReedlineInputBackend {
     /// * `prompt` - The prompt to display to the user.
     fn read_line(
         &mut self,
-        _shell: &crate::ShellRef<impl brush_core::ShellExtensions>,
+        shell: &crate::ShellRef<impl brush_core::ShellExtensions>,
         prompt: InteractivePrompt,
     ) -> Result<ReadResult, ShellError> {
+        // neosh: vi or emacs, as `set -o` says now, and ^E's editor.
+        let (vi, editor) = match shell.try_lock() {
+            Ok(s) => (Some(s.options().vi_mode), line_editor(&s)),
+            Err(_) => (None, None),
+        };
+        if let Some(editor) = editor {
+            self.reedline = self.reedline.take().map(|r| r.with_buffer_editor(editor, line_file()));
+        }
+        let vi = {
+            let mut bindings = tokio::task::block_in_place(|| tokio::runtime::Handle::current().block_on(self.bindings.lock()));
+            if let Some(vi) = vi {
+                bindings.set_vi(vi);
+            }
+            bindings.is_vi()
+        };
         if let Some(reedline) = &mut self.reedline {
-            match reedline.read_line(&prompt) {
+            let read = reedline.read_line(&prompt);
+            // neosh: what runs next gets the terminal's own cursor back.
+            if vi {
+                use std::io::Write as _;
+                let mut out = std::io::stdout();
+                let _ = crossterm::QueueableCommand::queue(&mut out, crossterm::cursor::SetCursorStyle::DefaultUserShape);
+                let _ = out.flush();
+            }
+            match read {
                 Ok(reedline::Signal::Success(s)) => {
                     if edit_mode::is_reedline_host_command(s.as_str()) {
                         Ok(ReadResult::BoundCommand(s))
@@ -168,6 +201,31 @@ impl InputBackend for ReedlineInputBackend {
             ]);
         }
     }
+}
+
+/// neosh: the file ^E edits the line in, `.sh` so the editor highlights it.
+fn line_file() -> std::path::PathBuf {
+    std::env::temp_dir().join(format!("neosh-line-{}.sh", std::process::id()))
+}
+
+/// neosh: `$VISUAL`, `$EDITOR` or `vi`, run as the shell runs a command: found
+/// on its `PATH`, in its directory, with its exported variables.
+fn line_editor<SE: brush_core::ShellExtensions>(shell: &brush_core::Shell<SE>) -> Option<std::process::Command> {
+    let named = ["VISUAL", "EDITOR"]
+        .iter()
+        .find_map(|v| shell.env_str(v).filter(|e| !e.trim().is_empty()).map(|e| e.into_owned()))
+        .unwrap_or_else(|| "vi".to_string());
+    let mut words = named.split_whitespace();
+    let program = words.next()?;
+    let found = if program.contains('/') { Some(std::path::PathBuf::from(program)) } else { shell.find_first_executable_in_path(program) }?;
+    let mut command = std::process::Command::new(found);
+    command.args(words).current_dir(shell.working_dir()).env_clear();
+    for (k, v) in shell.env().iter_exported() {
+        if v.value().is_set() {
+            command.env(k.as_str(), v.value().to_cow_str(shell).as_ref());
+        }
+    }
+    Some(command)
 }
 
 fn compose_key_bindings(completion_menu_name: &str) -> reedline::Keybindings {

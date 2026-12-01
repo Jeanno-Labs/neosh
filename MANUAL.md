@@ -109,7 +109,8 @@ navi's manual, `navi setup` and `navi usage`. This manual covers the shell.
 - In navi mode every line is a question for navi, whatever it holds (a glob, a quote, a `|`).
   The prompt's `$` shows as `?`. An empty line asks nothing.
 - Leave navi mode with Esc (what you typed so far stays at the prompt), `exit` or ^D. These
-  leave the mode, not the shell.
+  leave the mode, not the shell. With `set -o vi`, the first Esc goes to normal mode and a
+  second one leaves.
 - A command navi suggests, run unchanged with Enter, runs in the shell and you stay in navi
   mode. Changed in any way, the line is a question again.
 - History keeps each navi-mode question with its `?`, so recalled outside the mode it asks
@@ -295,8 +296,15 @@ them; `z -x` forgets this directory. `plugin update` brings it up to date.
   `for`, `case`, functions, expansions, globs, aliases, arrays, `[[ … ]]`, job control
   (^Z, `jobs`, `fg`, `bg`) and bash's builtins. neosh never hands a line to another shell.
 - Errors read as bash's (`neosh: x: command not found`).
-- `CDPATH`, `shopt -s autocd` and `shopt -s cdspell` work as in bash. `COLUMNS` and `LINES`
-  are kept up to date.
+- `set -o vi` edits the line as vi does (put it in `~/.neoshrc`): Esc for normal mode, a bar
+  cursor to insert and a block in normal mode. Insert mode keeps the emacs keys, so `bind -x`
+  (fzf's ^R) and Tab completion still work. `set -o emacs` goes back.
+- In vi mode, ^E opens the line in `$VISUAL` or `$EDITOR` (or `vi`); what you save comes back
+  to the prompt, to run with Enter. In emacs mode ^E is still end of line; bind bash's
+  `edit-and-execute-command` to a key (`bind '"\C-x": edit-and-execute-command'`) to edit and run.
+- `CDPATH`, `shopt -s autocd` and `shopt -s cdspell` work as in bash. autocd is on by default
+  (`..` goes up), and with it `...` is `../..`, `....` is `../../..`, as in zsh setups;
+  `shopt -u autocd` turns both off. `COLUMNS` and `LINES` are kept up to date.
 - `neosh -c`, scripts and stdin work as in bash.
 
 Known differences from bash (brush's to fix):

@@ -7,6 +7,8 @@
 mod away;
 mod bang;
 mod cd;
+mod dots;
+mod editing;
 mod errors;
 mod fg;
 mod histctl;
@@ -167,6 +169,8 @@ async fn run(args: Args) -> Result<u8, ShellError> {
     cd::install(&mut shell);
     // NSH-63: a job `fg` brings back and that ends there is not reported Done.
     fg::install(&mut shell);
+    // NSH-88: `set -o vi` and `-o emacs` turn each other off.
+    editing::install(&mut shell);
     let shell: ShellRef<errors::Extensions> = std::sync::Arc::new(tokio::sync::Mutex::new(shell));
 
     // NSH-1: ~/.profile for a login shell, ~/.neoshrc for an interactive one.
@@ -189,6 +193,8 @@ async fn run(args: Args) -> Result<u8, ShellError> {
     // NSH-27: as long as bash's history, unless the environment says otherwise.
     if interactive {
         let mut s = shell.lock().await;
+        // NSH-29: on as in zsh setups; the rc can `shopt -u autocd`.
+        s.options_mut().auto_cd = true;
         for name in ["HISTSIZE", "HISTFILESIZE"] {
             if std::env::var_os(name).is_none() {
                 s.env_mut().set_global(name, brush_core::ShellVariable::new(histsize::DEFAULT))?;
@@ -629,12 +635,18 @@ impl<IB: InputBackend> InputBackend for WithNavi<IB> {
                             let _ = std::io::stdout().flush();
                             marks.open = Some(resumes.unwrap_or(id));
                         }
+                        let typed = line.trim().to_string();
+                        let auto_cd = guard.as_ref().is_some_and(|s| s.options().auto_cd);
+                        // NSH-87: `...` and more, with autocd; history keeps them as typed.
+                        if let Some(dotted) = dots::expand(&line).filter(|_| auto_cd) {
+                            line = dotted;
+                            self.retyped = Some((line.trim().to_string(), typed.clone()));
+                        }
                         // NSH-29: a directory's name alone goes there.
                         let home = guard.as_ref().and_then(|s| s.env_str("HOME").map(|h| PathBuf::from(h.as_ref())));
-                        let auto = guard.as_mut().filter(|s| s.options().auto_cd).is_some_and(|s| autocd(s, line.trim(), &dir, home.as_deref()));
+                        let auto = auto_cd && guard.as_mut().is_some_and(|s| autocd(s, line.trim(), &dir, home.as_deref()));
                         if auto {
-                            let typed = line.trim().to_string();
-                            let ran = format!("cd -- {typed}");
+                            let ran = format!("cd -- {}", line.trim());
                             eprintln!("{ran}");
                             self.retyped = Some((ran.clone(), typed));
                             return Ok(ReadResult::Input(format!("{ran}\n")));

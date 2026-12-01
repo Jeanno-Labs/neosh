@@ -44,5 +44,5 @@ try: os.kill(pid, 9)
 except: pass
 if os.environ.get('DRIVE_RAW') == '1':
     print(out.replace(b'\x1b', b'ESC').replace(b'\r', b'').decode(errors='replace')); sys.exit()
-text = re.sub(rb'\x1b\[[0-9;?]*[a-zA-Z]|\x1b\][^\x07]*\x07|\r', b'', out).decode(errors='replace')
+text = re.sub(rb'\x1b\[[0-9;? ]*[a-zA-Z]|\x1b\][^\x07]*\x07|\r', b'', out).decode(errors='replace')
 print('\n'.join(l for l in text.split('\n') if l.strip()))

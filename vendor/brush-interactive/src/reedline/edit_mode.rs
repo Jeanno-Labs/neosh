@@ -53,6 +53,8 @@ impl reedline::EditMode for MutableEditMode {
 
 pub(crate) struct UpdatableBindings {
     bindings: reedline::Keybindings,
+    /// neosh: `set -o vi`.
+    vi: bool,
     edit_mode: Box<dyn reedline::EditMode>,
     /// Trie for raw byte sequences. Supports both exact lookups and prefix matching
     /// during macro resolution.
@@ -64,10 +66,11 @@ pub(crate) struct UpdatableBindings {
 impl UpdatableBindings {
     pub fn new(bindings: reedline::Keybindings) -> Self {
         // Clone the bindings so we can keep a copy for later updates.
-        let edit_mode = Self::rebuild_edit_mode(&bindings);
+        let edit_mode = Self::rebuild_edit_mode(&bindings, false);
 
         Self {
             bindings,
+            vi: false,
             edit_mode,
             raw_mappings: Trie::new(),
             macros: HashMap::new(),
@@ -77,16 +80,54 @@ impl UpdatableBindings {
     pub fn update(&mut self, f: impl Fn(&mut reedline::Keybindings)) {
         f(&mut self.bindings);
         self.try_update_bindings_for_all_macros();
-        self.edit_mode = Self::rebuild_edit_mode(&self.bindings);
+        self.edit_mode = Self::rebuild_edit_mode(&self.bindings, self.vi);
     }
 
-    fn rebuild_edit_mode(bindings: &reedline::Keybindings) -> Box<dyn reedline::EditMode> {
-        Box::new(reedline::Emacs::new(bindings.clone()))
+    /// neosh: vi or emacs editing, as `set -o` last said.
+    pub fn set_vi(&mut self, vi: bool) {
+        if self.vi != vi {
+            self.vi = vi;
+            self.edit_mode = Self::rebuild_edit_mode(&self.bindings, vi);
+        }
+    }
+
+    pub fn is_vi(&self) -> bool {
+        self.vi
+    }
+
+    // In vi mode, insert mode keeps the emacs bindings, so `bind -x` and Tab
+    // completion work there as in emacs mode.
+    fn rebuild_edit_mode(bindings: &reedline::Keybindings, vi: bool) -> Box<dyn reedline::EditMode> {
+        if !vi {
+            return Box::new(reedline::Emacs::new(bindings.clone()));
+        }
+        // ^E edits the line in $EDITOR in both modes, as zsh users bind
+        // edit-command-line, unless ^E was bound to something of one's own.
+        let (ctrl, e) = (reedline::KeyModifiers::CONTROL, reedline::KeyCode::Char('e'));
+        let mut insert = bindings.clone();
+        let mut normal = reedline::default_vi_normal_keybindings();
+        if insert.find_binding(ctrl, e) == reedline::default_emacs_keybindings().find_binding(ctrl, e) {
+            insert.add_binding(ctrl, e, reedline::ReedlineEvent::OpenEditor);
+            normal.add_binding(ctrl, e, reedline::ReedlineEvent::OpenEditor);
+        }
+        Box::new(reedline::Vi::new(insert, normal))
     }
 }
 
 impl reedline::EditMode for UpdatableBindings {
     fn parse_event(&mut self, event: reedline::ReedlineRawEvent) -> reedline::ReedlineEvent {
+        // neosh: reedline's Vi takes every Esc for normal mode; one pressed in
+        // normal mode goes to a command bound to Esc (navi mode's leaving).
+        if self.vi && matches!(self.edit_mode.edit_mode(), reedline::PromptEditMode::Vi(reedline::PromptViMode::Normal)) {
+            let raw: crossterm::event::Event = event.into();
+            if let crossterm::event::Event::Key(crossterm::event::KeyEvent { code: reedline::KeyCode::Esc, modifiers: reedline::KeyModifiers::NONE, .. }) = raw {
+                if let Some(command @ reedline::ReedlineEvent::ExecuteHostCommand(_)) = self.bindings.find_binding(reedline::KeyModifiers::NONE, reedline::KeyCode::Esc) {
+                    return command;
+                }
+            }
+            let Ok(event) = reedline::ReedlineRawEvent::try_from(raw) else { return reedline::ReedlineEvent::None };
+            return self.edit_mode.parse_event(event);
+        }
         self.edit_mode.parse_event(event)
     }
 
@@ -442,6 +483,10 @@ fn translate_input_function_to_reedline_event(
         InputFunction::ForwardChar => Some(ReedlineEvent::Edit(vec![EditCommand::MoveRight {
             select: false,
         }])),
+        // neosh: as bash, the line edited in $EDITOR, then run.
+        InputFunction::EditAndExecuteCommand | InputFunction::ViEditAndExecuteCommand => {
+            Some(ReedlineEvent::Multiple(vec![ReedlineEvent::OpenEditor, ReedlineEvent::Enter]))
+        }
         InputFunction::EndOfLine => Some(ReedlineEvent::Edit(vec![EditCommand::MoveToLineEnd {
             select: false,
         }])),
@@ -650,6 +695,9 @@ fn translate_reedline_event_to_action(event: &reedline::ReedlineEvent) -> Option
             InputFunction::BrushAcceptHintWord,
         )),
         reedline::ReedlineEvent::Multiple(evts) => {
+            if let [reedline::ReedlineEvent::OpenEditor, reedline::ReedlineEvent::Enter] = evts.as_slice() {
+                return Some(KeyAction::DoInputFunction(InputFunction::EditAndExecuteCommand));
+            }
             if let &[
                 reedline::ReedlineEvent::Edit(ref edit_cmds),
                 reedline::ReedlineEvent::Enter,

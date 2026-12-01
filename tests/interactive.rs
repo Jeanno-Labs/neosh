@@ -420,28 +420,52 @@ fn a_line_for_navi_sets_the_status_as_a_command_does() {
     assert!(screen.lines().any(|l| l.trim() == "none 127"), "{screen}");
 }
 
-// NSH-29, NSH-30, NSH-31
+// NSH-29, NSH-30, NSH-31, NSH-87
 #[test]
 fn autocd_cdspell_and_the_terminal_size_work_as_in_bash() {
     let home = Home::new("shopts");
     std::fs::create_dir_all(home.0.join("work/alpha/beta")).unwrap();
     let screen = home.run(
-        &["alpha", "shopt -s autocd cdspell", "alpha", "pwd", "..", "cd alpah/bta", "pwd", "echo size $COLUMNS $LINES", "history", "exit"],
+        &[
+            "shopt -s cdspell",
+            "alpha",
+            "pwd",
+            "..",
+            "cd alpah/bta",
+            "pwd",
+            "echo dots ... .../x '...'",
+            "...",
+            "echo at $PWD",
+            "shopt -u autocd",
+            "echo off ...",
+            "alpha",
+            "echo size $COLUMNS $LINES",
+            "history",
+            "exit",
+        ],
         &[],
     );
     let lines: Vec<&str> = screen.lines().map(str::trim).collect();
     let work = std::fs::canonicalize(home.0.join("work")).unwrap();
-    // Off by default: a directory's name is no command.
-    assert!(screen.contains("alpha: command not found"), "{screen}");
+    // On by default in an interactive neosh.
     assert!(lines.contains(&"cd -- alpha"), "{screen}");
     assert!(lines.contains(&format!("{}", work.join("alpha").display()).as_str()), "{screen}");
     assert!(lines.contains(&"cd -- .."), "{screen}");
     assert!(lines.contains(&"alpha/beta"), "cdspell says what it went to: {screen}");
     assert!(lines.contains(&format!("{}", work.join("alpha/beta").display()).as_str()), "{screen}");
     assert!(lines.contains(&"size 120 40"), "{screen}");
+    assert!(lines.contains(&"dots ../.. ../../x ..."), "{screen}");
+    assert!(lines.contains(&"cd -- ../.."), "{screen}");
+    assert!(lines.contains(&format!("at {}", work.display()).as_str()), "{screen}");
+    // Off, nothing is expanded or gone to.
+    assert!(lines.contains(&"off ..."), "{screen}");
+    assert!(screen.contains("alpha: command not found"), "{screen}");
     // History keeps the line as typed.
-    assert!(lines.iter().any(|l| l.ends_with(" ..") && l.starts_with(char::is_numeric)), "{screen}");
-    assert!(!lines.iter().any(|l| l.ends_with("cd -- ..") && l.starts_with(char::is_numeric)), "{screen}");
+    let history: Vec<&str> = lines.iter().copied().filter(|l| l.starts_with(char::is_numeric)).collect();
+    for typed in [" ..", " ...", " echo dots ... .../x '...'"] {
+        assert!(history.iter().any(|l| l.ends_with(typed)), "{typed}: {screen}");
+    }
+    assert!(!history.iter().any(|l| l.contains("cd --") || l.contains("../..")), "{screen}");
 }
 
 // NSH-47
@@ -790,4 +814,57 @@ fn a_look_with_icons_gets_its_font() {
         }
         assert!(std::fs::read_to_string(home.0.join(".neoshrc")).unwrap().contains("starship init bash"));
     }
+}
+
+// NSH-88
+#[test]
+fn set_o_vi_edits_as_vi_and_esc_twice_leaves_navi_mode() {
+    let home = Home::new("vi");
+    std::fs::write(home.0.join(".neoshrc"), "set -o vi\n").unwrap();
+    let screen = home.run(
+        &["@type hello world", "@esc", "@type 0cwecho", "", "?", "@esc", "@esc", "echo back", "set -o emacs", "set -o | grep -E '^(vi|emacs) '", "exit"],
+        &[],
+    );
+    let lines: Vec<&str> = screen.lines().map(str::trim).collect();
+    assert!(lines.contains(&"world"), "0cw changed the first word: {screen}");
+    assert!(screen.contains("navi mode: each line goes to navi"), "{screen}");
+    assert!(lines.contains(&"back"), "Esc in normal mode left navi mode: {screen}");
+    assert_eq!(home.log(), "", "nothing went to navi");
+    assert!(lines.iter().any(|l| l.split_whitespace().eq(["emacs", "on"])), "{screen}");
+    assert!(lines.iter().any(|l| l.split_whitespace().eq(["vi", "off"])), "{screen}");
+
+    // A bar to insert, a block in normal mode, the terminal's own while a command runs.
+    let raw = home.run(&["@type x", "@esc", "", "exit"], &[("DRIVE_RAW", "1")]);
+    for shape in ["ESC[6 q", "ESC[2 q", "ESC[0 q"] {
+        assert!(raw.contains(shape), "{shape}: {raw}");
+    }
+    std::fs::write(home.0.join(".neoshrc"), "").unwrap();
+    let raw = home.run(&["exit"], &[("DRIVE_RAW", "1")]);
+    assert!(!raw.contains("ESC[6 q") && !raw.contains("ESC[2 q"), "emacs mode keeps the terminal's cursor: {raw}");
+}
+
+// NSH-89
+#[test]
+fn ctrl_e_edits_the_line_in_editor_in_vi_mode() {
+    let home = Home::new("editor");
+    // Stands in for an editor: the file it is given (last) ends up a command
+    // that says what it held; its arguments are kept in editor-args.
+    let editor = home.0.join("bin/edit-line");
+    std::fs::write(&editor, "#!/bin/sh\necho \"$@\" > \"$HOME/editor-args\"\nfor f; do :; done\necho \"echo edited-$(cat \"$f\")\" > \"$f\"\n").unwrap();
+    use std::os::unix::fs::PermissionsExt as _;
+    std::fs::set_permissions(&editor, std::fs::Permissions::from_mode(0o755)).unwrap();
+    // Not exported, and found on the shell's PATH, as a command would be.
+    std::fs::write(home.0.join(".neoshrc"), "set -o vi\nEDITOR='edit-line --flag'\n").unwrap();
+    let screen = home.run(&["@type hello", "@type \u{5}", "", "exit"], &[]);
+    let lines: Vec<&str> = screen.lines().map(str::trim).collect();
+    assert!(lines.contains(&"edited-hello"), "^E edits, Enter runs: {screen}");
+    let args = std::fs::read_to_string(home.0.join("editor-args")).unwrap();
+    assert!(args.starts_with("--flag ") && args.trim_end().ends_with(".sh"), "{args}");
+
+    // In emacs mode ^E is the end of the line; bash's edit-and-execute-command runs at once.
+    std::fs::write(home.0.join(".neoshrc"), "EDITOR=edit-line\n").unwrap();
+    let screen = home.run(&["@type hello", "@type \u{1}echo \u{5}X", "", "bind '\"\\C-x\": edit-and-execute-command'", "@type hi", "@type \u{18}", "exit"], &[]);
+    let lines: Vec<&str> = screen.lines().map(str::trim).collect();
+    assert!(lines.contains(&"helloX"), "{screen}");
+    assert!(lines.contains(&"edited-hi"), "{screen}");
 }

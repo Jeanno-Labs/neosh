@@ -240,9 +240,17 @@ hands a line to another shell. What neosh adds is below.
   one's. A path starting `/`, `./` or `../`, or `.`, `..` and `-`, is never
   looked up. A directory that is not there says so as bash does
   (`cd: share: No such file or directory`, status 1).
-- NSH-29: With `shopt -s autocd`, a line that is only the name of a
-  directory and no command (`src`, `..`, `~/work`) runs `cd -- <it>`, said
-  on stderr as bash says it; history keeps the line as typed.
+- NSH-29: With `shopt -s autocd`, on in an interactive neosh as in zsh
+  setups (`shopt -u autocd` in `~/.neoshrc` turns it off), a line that is
+  only the name of a directory and no command (`src`, `..`, `~/work`) runs
+  `cd -- <it>`, said on stderr as bash says it; history keeps the line as
+  typed.
+- NSH-87: With autocd, a word typed of three dots or more, alone or before
+  a `/`, is a parent directory up: `...` is `../..`, `....` is `../../..`,
+  `.../src` is `../../src`, as zsh's frameworks have it. A word in quotes,
+  after `\`, in a comment or after a here-document's `<<` is left alone,
+  as is one with more than dots (`a...b`, `wait...`). `...` alone so goes
+  two up; history keeps the line as typed.
 - NSH-30: With `shopt -s cdspell` in an interactive neosh, a `cd` to a
   directory that is not there tries each part of the path with one
   character swapped, missing, extra or wrong (`cd ../bta` for `../beta`);
@@ -395,7 +403,8 @@ hands a line to another shell. What neosh adds is below.
   the shell, keeping what was typed so far at the prompt; so do `exit` and
   ^D, which leave the shell running. An empty line asks nothing. History
   keeps each question with its `?`, so outside the mode it asks again. Esc
-  otherwise does what it always did.
+  otherwise does what it always did. With `set -o vi` (NSH-88), Esc goes to
+  normal mode as ever, and Esc in normal mode leaves navi mode.
 
 - NSH-11: When navi's answer ends with a command to run (CLI-41), the next
   prompt starts with it typed out, the cursor at its end: Enter runs it, as
@@ -512,6 +521,24 @@ navi where it is; navi reads it only when the question needs it.
   one runs; the directory is reported (OSC 7), so Terminal, iTerm and others
   open a new tab there; and in VS Code's terminal, commands are marked with
   their status as its shell integration expects.
+
+- NSH-88: `set -o vi` edits the line as vi does, from the next prompt:
+  each line starts in insert mode, Esc goes to normal mode (`0`, `w`, `cw`,
+  `dd`, `x`, `p`, `u`, …) and Enter runs it there too. Insert mode keeps
+  emacs mode's keys, so `bind -x` (fzf's ^R), Tab completion, ^A and ^E
+  work while inserting. The cursor is a bar while inserting and a block in normal
+  mode, and the terminal's own while a command runs. `set -o emacs` goes
+  back; each of the two turns the other off, as in bash. Put `set -o vi`
+  in `~/.neoshrc` to start that way.
+- NSH-89: In vi mode (NSH-88), ^E, in insert or normal mode, opens the line
+  in `$VISUAL`, else `$EDITOR`, else `vi`, as zsh users bind
+  `edit-command-line`: in a `.sh` file, run as the shell would run it (found
+  on its `PATH`, with its exported variables, in its directory, words after
+  the first its arguments). What is saved comes back as the line, to change
+  or run with Enter. A ^E bound to something else is left so. In emacs mode
+  ^E stays the end of the line. bash's `edit-and-execute-command` (and
+  `vi-edit-and-execute-command`), bound with `bind`, edits the same way and
+  runs what is saved at once.
 
 ## Plugins
 

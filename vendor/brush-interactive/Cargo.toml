@@ -48,6 +48,7 @@ highlighting = []
 minimal = []
 reedline = [
     "dep:reedline",
+    "dep:crossterm",
     "dep:nu-ansi-term",
     "completion",
     "highlighting",
