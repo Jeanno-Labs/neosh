@@ -147,7 +147,7 @@ case ":$PATH:" in
   *) say "" ; say "$bin_dir is not on your PATH. Add it to your shell's startup file:" ; say "  export PATH=\"$bin_dir:\$PATH\"" ;;
 esac
 # navi answers neosh's ? lines, so it comes too; NEOSH_INSTALL_NAVI=no leaves it out.
-navi_url=${NEOSH_NAVI_INSTALLER:-https://raw.githubusercontent.com/Jeanno/neoai/master/neonavi/install.sh}
+navi_url=${NEOSH_NAVI_INSTALLER:-https://raw.githubusercontent.com/Jeanno/neoai/main/neonavi/install.sh}
 if ! command -v navi >/dev/null 2>&1 && [ ! -x "$bin_dir/navi" ]; then
   say ""
   if [ "${NEOSH_INSTALL_NAVI:-yes}" != no ]; then
