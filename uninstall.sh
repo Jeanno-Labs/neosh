@@ -11,7 +11,7 @@
 # its source clone; then, asked, your settings and history are moved to a
 # folder kept in your home (~/neosh-uninstalled-<time>), and navi removed.
 # Questions are asked on the terminal, even piped from curl; without one the
-# answer is no. /etc/shells, starship and navi's settings (~/.neoai) are left.
+# answer is no. /etc/shells, starship and navi's settings (~/.navi) are left.
 set -eu
 
 bin_dir=${NEOSH_BIN_DIR:-"$HOME/.local/bin"}
@@ -102,7 +102,7 @@ fi
 # 4. navi, which the installer put beside neosh.
 if [ -e "$bin_dir/navi" ]; then
   say ""
-  if ask "Remove navi too ($bin_dir/navi; its settings in ~/.neoai are kept)? [y/N]" n; then
+  if ask "Remove navi too ($bin_dir/navi; its settings in ~/.navi are kept)? [y/N]" n; then
     rm "$bin_dir/navi"
     say "Removed $bin_dir/navi"
   else

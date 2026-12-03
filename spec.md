@@ -36,7 +36,7 @@ hands a line to another shell. What neosh adds is below.
   on yes (NSH-80).
 - NSH-61: When there is no `navi` on `$PATH` or in the install directory,
   `install.sh` installs it too, without asking, by navi's own installer
-  (neoai `neonavi/install.sh`) into the same directory. That installer says
+  (navi's `neonavi/install.sh`) into the same directory. That installer says
   what it needs (Node 22 or newer) when it is missing; neosh stays installed
   either way, and the installer says how to try again.
   `NEOSH_INSTALL_NAVI=no` leaves navi out and says how to install it.
@@ -196,7 +196,7 @@ hands a line to another shell. What neosh adds is below.
   `~/.neosh_history` and `~/.neosh` are moved to
   `~/neosh-uninstalled-<time>` (not deleted), and navi beside neosh is
   removed. Questions are asked on the terminal; without one the answer is
-  no; `--yes` answers yes. `/etc/shells`, starship and `~/.neoai` are left,
+  no; `--yes` answers yes. `/etc/shells`, starship and `~/.navi` are left,
   and said so.
 - NSH-84: A starship look draws icons from a Nerd Font (all but
   `plain-text-symbols`, `no-nerd-font` and `pure-preset`). Chosen in
