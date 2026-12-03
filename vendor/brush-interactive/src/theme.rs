@@ -1,5 +1,5 @@
 //! neosh: its colours, in one place (NSH-90 to NSH-92). Nine muted palettes,
-//! Aurora the default, chosen with `NEOSH_THEME=<name>`; drawn in 24-bit
+//! Ocean the default, chosen with `NEOSH_THEME=<name>`; drawn in 24-bit
 //! colour where `COLORTERM` says the terminal can, else in the nearest of
 //! xterm's 256. `NEOSH_THEME=ansi` draws with the terminal's own 16 instead,
 //! and `NO_COLOR` with none.
@@ -104,11 +104,11 @@ const fn palette(name: &'static str, c: [u32; 7]) -> Palette {
     Palette { name, dir: rgb(c[0]), branch: rgb(c[1]), user: rgb(c[2]), time: rgb(c[3]), ok: rgb(c[4]), navi: rgb(c[5]), select: rgb(c[6]) }
 }
 
-/// NSH-90: the nine palettes, Aurora first and the default: directory,
+/// NSH-90: the nine palettes, Ocean first and the default: directory,
 /// branch, user@host, time, ok, navi, menu selection.
 pub const PALETTES: [Palette; 9] = [
-    palette("aurora", [0x4caf9e, 0x74d39a, 0x9874d3, 0x5c92cc, 0x74d39a, 0x9874d3, 0x4caf9e]),
     palette("ocean", [0x5a9fc0, 0x6fb7b0, 0x9a8fd0, 0x6c87c4, 0x7fc4b0, 0x9a8fd0, 0x5a9fc0]),
+    palette("aurora", [0x4caf9e, 0x74d39a, 0x9874d3, 0x5c92cc, 0x74d39a, 0x9874d3, 0x4caf9e]),
     palette("glacier", [0x84a9cf, 0xa3c4dc, 0xd6a0b0, 0x6b8fc2, 0xa3c4dc, 0xd6a0b0, 0x84a9cf]),
     palette("sage", [0x7a9e7e, 0xa3a86b, 0xc49a6c, 0x8fb39a, 0x9cc4a6, 0xc49a6c, 0x7a9e7e]),
     palette("desert", [0xd39c5f, 0x9fae86, 0xc97b63, 0xcdb77e, 0x9fae86, 0xc97b63, 0xd39c5f]),
@@ -118,8 +118,11 @@ pub const PALETTES: [Palette; 9] = [
     palette("retro", [0xd79a55, 0x7c9c86, 0xc4694f, 0xc7b46a, 0xa9c08a, 0xc4694f, 0xd79a55]),
 ];
 
-/// NSH-90: Aurora, the default.
-pub const AURORA: &Palette = &PALETTES[0];
+/// NSH-90: Ocean, the default.
+pub const DEFAULT: &Palette = &PALETTES[0];
+
+/// NSH-90: Aurora.
+pub const AURORA: &Palette = &PALETTES[1];
 
 impl Palette {
     /// NSH-92: the palette named so, in any case.
@@ -301,7 +304,7 @@ pub enum Theme {
 impl Theme {
     /// NSH-90, NSH-92: the theme the environment asks for: `NO_COLOR` none,
     /// `NEOSH_THEME=ansi` the terminal's 16, else the palette `NEOSH_THEME`
-    /// names (Aurora when unset or unknown), in 24-bit when `COLORTERM` is
+    /// names (Ocean when unset or unknown), in 24-bit when `COLORTERM` is
     /// `truecolor` or `24bit`.
     pub fn from_env(var: impl Fn(&str) -> Option<String>) -> Self {
         if var("NO_COLOR").is_some() {
@@ -315,7 +318,7 @@ impl Theme {
             let c = c.trim().to_ascii_lowercase();
             c == "truecolor" || c == "24bit"
         });
-        Self::Palette { palette: Palette::named(&named).unwrap_or(AURORA), true_color }
+        Self::Palette { palette: Palette::named(&named).unwrap_or(DEFAULT), true_color }
     }
 
     /// The theme the shell's variables ask for, read each time so setting

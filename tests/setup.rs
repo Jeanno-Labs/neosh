@@ -98,18 +98,18 @@ fn the_palette_is_chosen_without_questions() {
     assert!(out.status.success(), "{out:?}");
     let rc = home.rc();
     assert!(rc.contains("NEOSH_THEME=dusk") && rc.contains("NEOSH_PROMPT='dir | time'") && rc.contains("plugins=(z)"), "{rc}");
-    // Again: one NEOSH_THEME, the new one; Aurora, the default, writes none.
+    // Again: one NEOSH_THEME, the new one; Ocean, the default, writes none.
     assert!(home.neosh(&["--setup", "--theme", "retro", "--yes"]).status.success());
     assert_eq!(home.rc().matches("NEOSH_THEME=").count(), 1, "{}", home.rc());
     assert!(home.rc().contains("NEOSH_THEME=retro"), "{}", home.rc());
     // A look chosen keeps the palette.
     assert!(home.neosh(&["--setup", "--look", "neosh", "--yes"]).status.success());
     assert!(home.rc().contains("NEOSH_THEME=retro"), "{}", home.rc());
-    assert!(home.neosh(&["--setup", "--theme", "aurora", "--yes"]).status.success());
+    assert!(home.neosh(&["--setup", "--theme", "ocean", "--yes"]).status.success());
     assert!(!home.rc().contains("NEOSH_THEME"), "{}", home.rc());
     let bad = home.neosh(&["--setup", "--theme", "neon", "--yes"]);
     assert_eq!(bad.status.code(), Some(2));
-    assert!(String::from_utf8_lossy(&bad.stderr).contains("neon is not a palette (aurora ocean glacier sage desert dusk sakura lavender retro ansi)"), "{bad:?}");
+    assert!(String::from_utf8_lossy(&bad.stderr).contains("neon is not a palette (ocean aurora glacier sage desert dusk sakura lavender retro ansi)"), "{bad:?}");
 }
 
 // NSH-76

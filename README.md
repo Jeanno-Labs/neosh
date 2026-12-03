@@ -94,7 +94,7 @@ not what they hold.
   `Downloads`).
 - The prompt, two lines of pills: the directory and git branch on the left;
   a failed status, slow-command time, user@host and the time on the right;
-  `❯` below. A line run keeps only `❯` and the command. Nine palettes (aurora
+  `❯` below. A line run keeps only `❯` and the command. Nine palettes (ocean
   the default, `NEOSH_THEME=dusk` for another, `ansi` for the terminal's own);
   set `PS1` in `~/.neoshrc` to use your own.
 - Plugins named in `~/.neoshrc`: `plugins=(z ~/my/plugin owner/repo)`, where `z`

@@ -2,7 +2,7 @@
 //! the model navi answers with, and the login shell, in the terminal,
 //! written to `~/.neoshrc` between markers.
 
-use brush_interactive::theme::{AURORA, PALETTES, Palette, Theme};
+use brush_interactive::theme::{DEFAULT, PALETTES, Palette, Theme};
 use std::io::{BufRead as _, IsTerminal as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -206,14 +206,14 @@ pub fn run(options: &Options, rc: &Path) -> i32 {
             let chosen = pick_theme(earlier_theme.as_deref(), round, terminal);
             // NSH-94: the terminal's own colours to match.
             let font = has_nerd_font(std::env::var_os("HOME").map(PathBuf::from).as_deref()).then_some(NERD_FONT.0);
-            if terminal_profile(Palette::named(&chosen).unwrap_or(AURORA), font, options.yes) && font.is_some() {
+            if terminal_profile(Palette::named(&chosen).unwrap_or(DEFAULT), font, options.yes) && font.is_some() {
                 round = true;
             }
             Some(chosen)
         }
         None => earlier_theme,
     };
-    let theme = theme.filter(|t| t != AURORA.name);
+    let theme = theme.filter(|t| t != DEFAULT.name);
     // NSH-93: an earlier setup's pill style is kept when not asked.
     let style = if steps { round.then(|| "round".to_string()) } else { setting_in(&before, "NEOSH_PROMPT_STYLE") };
     // NSH-78: the plugins; an earlier setup's are kept when not asked.
@@ -671,7 +671,7 @@ fn palette_names() -> Vec<String> {
 }
 
 /// NSH-92: picks a palette by number (or name), each shown as a prompt
-/// drawn in it; Enter keeps an earlier setup's, else Aurora.
+/// drawn in it; Enter keeps an earlier setup's, else Ocean.
 fn pick_theme(earlier: Option<&str>, round: bool, terminal: bool) -> String {
     let names = palette_names();
     let start = earlier.and_then(|e| names.iter().position(|n| n.eq_ignore_ascii_case(e))).unwrap_or(0);
@@ -1103,7 +1103,7 @@ mod tests {
         // NSH-92
         assert_eq!(args(&["--theme", "Dusk"]).unwrap().theme.as_deref(), Some("dusk"));
         assert_eq!(args(&["--theme", "ansi"]).unwrap().theme.as_deref(), Some("ansi"));
-        assert!(args(&["--theme", "neon"]).unwrap_err().contains("neon is not a palette (aurora ocean glacier sage desert dusk sakura lavender retro ansi)"));
+        assert!(args(&["--theme", "neon"]).unwrap_err().contains("neon is not a palette (ocean aurora glacier sage desert dusk sakura lavender retro ansi)"));
     }
 
     // NSH-74, NSH-93

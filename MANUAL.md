@@ -72,9 +72,9 @@ navi's manual, `navi setup` and `navi usage`. This manual covers the shell.
   - Choosing starship with none installed installs it: `brew install starship`, or with no
     Homebrew, starship's installer into `~/.local/bin`. If that fails, setup says how to
     install it and uses neosh's own prompt.
-- Step 2 of 5, colours: one of nine palettes (aurora, the default, ocean, glacier, sage,
+- Step 2 of 5, colours: one of nine palettes (ocean, the default, aurora, glacier, sage,
   desert, dusk, sakura, lavender, retro) or `ansi`, your terminal's own 16, each shown as a
-  prompt in its colours. Written as `NEOSH_THEME=<name>` (nothing for aurora).
+  prompt in its colours. Written as `NEOSH_THEME=<name>` (nothing for ocean).
   - Then, in Terminal.app, iTerm2 or Ghostty (also inside tmux), setup offers the same
     colours for the terminal itself, saying first what it changes, and asks `[Y/n]`:
     Terminal gets a profile named neosh (a window opens with it) and it becomes the
@@ -272,7 +272,7 @@ prompt clears once navi has answered.
 
 - neosh draws in one palette: the prompt's pills, the line as you type (commands that are
   there, strings, flags, a command not found), history's hint, the completion menu, and
-  navi's `?` and notes (`? to ask why`). Nine are built in: aurora (the default), ocean,
+  navi's `?` and notes (`? to ask why`). Nine are built in: ocean (the default), aurora,
   glacier, sage, desert, dusk, sakura, lavender and retro. Pick one in `neosh --setup`, or
   set it at the prompt to try: `NEOSH_THEME=dusk`.
 - `NEOSH_THEME=ansi` uses your terminal's own 16 colours instead, as neosh did before.

@@ -1,6 +1,6 @@
 //! The theme (NSH-90 to NSH-92): nine palettes every part reads from.
 
-use brush_interactive::theme::{AURORA, Color, PALETTES, Paint, Palette, Rgb, Role, Theme, shared};
+use brush_interactive::theme::{AURORA, DEFAULT, Color, PALETTES, Paint, Palette, Rgb, Role, Theme, shared};
 
 fn env<'a>(vars: &'a [(&'a str, &'a str)]) -> impl Fn(&str) -> Option<String> + 'a {
     move |name| vars.iter().find(|(k, _)| *k == name).map(|(_, v)| (*v).to_string())
@@ -13,22 +13,22 @@ fn palette(name: &str, true_color: bool) -> Theme {
 // NSH-90, NSH-92
 #[test]
 fn the_environment_chooses_the_theme() {
-    assert_eq!(Theme::from_env(env(&[])), palette("aurora", false));
-    assert_eq!(Theme::from_env(env(&[("COLORTERM", "truecolor")])), palette("aurora", true));
-    assert_eq!(Theme::from_env(env(&[("COLORTERM", "24bit")])), palette("aurora", true));
-    assert_eq!(Theme::from_env(env(&[("COLORTERM", "yes")])), palette("aurora", false));
+    assert_eq!(Theme::from_env(env(&[])), palette("ocean", false));
+    assert_eq!(Theme::from_env(env(&[("COLORTERM", "truecolor")])), palette("ocean", true));
+    assert_eq!(Theme::from_env(env(&[("COLORTERM", "24bit")])), palette("ocean", true));
+    assert_eq!(Theme::from_env(env(&[("COLORTERM", "yes")])), palette("ocean", false));
     assert_eq!(Theme::from_env(env(&[("NEOSH_THEME", "ansi"), ("COLORTERM", "truecolor")])), Theme::Ansi);
     assert_eq!(Theme::from_env(env(&[("NEOSH_THEME", "Dusk")])), palette("dusk", false));
-    assert_eq!(Theme::from_env(env(&[("NEOSH_THEME", "neon")])), palette("aurora", false), "unknown: Aurora");
+    assert_eq!(Theme::from_env(env(&[("NEOSH_THEME", "neon")])), palette("ocean", false), "unknown: Ocean");
     assert_eq!(Theme::from_env(env(&[("NO_COLOR", ""), ("NEOSH_THEME", "ansi")])), Theme::Plain);
 }
 
 // NSH-90
 #[test]
-fn nine_palettes_aurora_first() {
+fn nine_palettes_ocean_first() {
     let names: Vec<&str> = PALETTES.iter().map(|p| p.name).collect();
-    assert_eq!(names, ["aurora", "ocean", "glacier", "sage", "desert", "dusk", "sakura", "lavender", "retro"]);
-    assert_eq!(AURORA.name, "aurora");
+    assert_eq!(names, ["ocean", "aurora", "glacier", "sage", "desert", "dusk", "sakura", "lavender", "retro"]);
+    assert_eq!(DEFAULT.name, "ocean");
     let dusk = Palette::named("dusk").unwrap();
     assert_eq!((dusk.dir.hex(), dusk.branch.hex(), dusk.user.hex(), dusk.time.hex()), ("#c98fa6".into(), "#d8c08f".into(), "#a58bc4".into(), "#d9a38a".into()));
     assert_eq!((dusk.ok.hex(), dusk.navi.hex(), dusk.select.hex()), ("#b5c98f".into(), "#a58bc4".into(), "#c98fa6".into()));

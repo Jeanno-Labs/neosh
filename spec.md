@@ -528,7 +528,7 @@ navi where it is; navi reads it only when the question needs it.
   dim (`#5b6578`), string (`#d7ad7f`), flag (`#97d0dd`) and error
   (`#d37485`) colours and the time-taken pill (`#3a4152`), and differ in
   the directory, branch, user@host, time, ok, navi and selection colours:
-  aurora (the default), ocean, glacier, sage, desert, dusk, sakura,
+  ocean (the default), aurora, glacier, sage, desert, dusk, sakura,
   lavender and retro. They are drawn in 24-bit colour when `COLORTERM`
   is `truecolor` or `24bit`, else in the nearest of xterm's 256; with
   `NO_COLOR` in none.
@@ -538,11 +538,11 @@ navi where it is; navi reads it only when the question needs it.
   why`, `· navi is done with ?x: ? shows its answer`) the leading `·` and
   each `?` that asks it, the rest dim.
 - NSH-92: `NEOSH_THEME=<name>` chooses the palette, at once when set at
-  the prompt; a name neosh does not know is aurora. `NEOSH_THEME=ansi`
+  the prompt; a name neosh does not know is ocean. `NEOSH_THEME=ansi`
   draws with the terminal's own 16 colours instead, as neosh did before
   its palettes. Setup's colours step lists the palettes and `ansi` by
   number, each shown as a line of the prompt drawn in it, Enter keeping
-  an earlier setup's (else aurora); one other than aurora is written as
+  an earlier setup's (else ocean); one other than ocean is written as
   `NEOSH_THEME=<name>` (NSH-50). `neosh --setup --theme <name>` chooses
   it without questions, keeping the rest of the block; a name that is
   not a palette says so, naming them, and exits 2.
