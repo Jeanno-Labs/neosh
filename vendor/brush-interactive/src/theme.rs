@@ -1,7 +1,8 @@
-//! neosh: its colours, in one place (NSH-90 to NSH-93). Aurora is neosh's own
-//! palette, drawn in 24-bit colour where `COLORTERM` says the terminal can,
-//! else in the nearest of xterm's 256; `NEOSH_THEME=ansi` draws with the
-//! terminal's own 16 instead, and `NO_COLOR` with none.
+//! neosh: its colours, in one place (NSH-90 to NSH-92). Nine muted palettes,
+//! Aurora the default, chosen with `NEOSH_THEME=<name>`; drawn in 24-bit
+//! colour where `COLORTERM` says the terminal can, else in the nearest of
+//! xterm's 256. `NEOSH_THEME=ansi` draws with the terminal's own 16 instead,
+//! and `NO_COLOR` with none.
 
 /// A 24-bit colour, `#rrggbb`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -13,7 +14,7 @@ impl Rgb {
         format!("#{:02x}{:02x}{:02x}", self.0, self.1, self.2)
     }
 
-    /// NSH-92: the nearest of xterm's 256 colours: one of its 6×6×6 cube or
+    /// NSH-90: the nearest of xterm's 256 colours: one of its 6×6×6 cube or
     /// its greys, never the 16 a terminal sets itself.
     pub fn xterm256(self) -> u8 {
         const LEVELS: [u8; 6] = [0, 95, 135, 175, 215, 255];
@@ -37,67 +38,112 @@ impl Rgb {
         }
     }
 
+    /// A fifth of the way to white: a terminal's bright colour (NSH-94).
+    pub fn lighter(self) -> Self {
+        let up = |v: u8| v + u8::try_from((u16::from(255 - v) + 2) / 5).unwrap_or(0);
+        Self(up(self.0), up(self.1), up(self.2))
+    }
+
     fn distance(self, other: Self) -> i32 {
         let d = |a: u8, b: u8| (i32::from(a) - i32::from(b)).pow(2);
         d(self.0, other.0) + d(self.1, other.1) + d(self.2, other.2)
     }
 }
 
-/// NSH-90: Aurora, neosh's signature palette: muted, on a dark blue-black.
-pub mod aurora {
+/// NSH-90: the colours every palette shares.
+pub mod shared {
     use super::Rgb;
 
-    /// The background, in the terminal profiles setup writes (NSH-94).
-    pub const BACKGROUND: Rgb = Rgb(0x0b, 0x0e, 0x14);
-    /// Text: arguments, completions.
+    /// The background, in the terminal profiles setup writes (NSH-94); the
+    /// text on the prompt's pills; the menu's chosen candidate.
+    pub const BACKGROUND: Rgb = Rgb(0x0d, 0x10, 0x16);
+    /// Text: arguments, completions; the time-taken pill's text.
     pub const FOREGROUND: Rgb = Rgb(0xd7, 0xde, 0xe9);
-    /// What is said quietly: the time, comments, descriptions, hints.
+    /// What is said quietly: comments, descriptions, hints, notes.
     pub const DIM: Rgb = Rgb(0x5b, 0x65, 0x78);
-    /// A command that is there; user and host.
-    pub const GREEN: Rgb = Rgb(0x74, 0xd3, 0x9a);
-    /// The directory, directories in the completion menu, its selection.
-    pub const TEAL: Rgb = Rgb(0x4c, 0xaf, 0x9e);
-    /// The git branch.
-    pub const BLUE: Rgb = Rgb(0x5c, 0x92, 0xcc);
-    /// NSH-91: navi's colour, the signature.
-    pub const VIOLET: Rgb = Rgb(0x98, 0x74, 0xd3);
-    /// The time a command took, `$name`.
-    pub const YELLOW: Rgb = Rgb(0xd3, 0xc4, 0x75);
     /// Quoted strings.
     pub const STRING: Rgb = Rgb(0xd7, 0xad, 0x7f);
-    /// Flags and options (`-l`, `--all`).
+    /// Flags and options (`-l`, `--all`), `$( … )`.
     pub const FLAG: Rgb = Rgb(0x97, 0xd0, 0xdd);
-    /// A failed status, a command that is not there.
+    /// A failed status, `❯` after a failure, a command that is not there.
     pub const ERROR: Rgb = Rgb(0xd3, 0x74, 0x85);
-    /// A dark segment (starship's docker and conda), the terminal's black.
+    /// The time-taken pill.
+    pub const TOOK: Rgb = Rgb(0x3a, 0x41, 0x52);
+    /// The terminal's black, in the profiles.
     pub const DARK: Rgb = Rgb(0x1c, 0x22, 0x30);
-    /// The darkest segment (starship's time).
-    pub const DARKER: Rgb = Rgb(0x15, 0x1a, 0x23);
-    /// Selected text, in the terminal profiles.
+    /// Selected text, in the profiles.
     pub const SELECTION: Rgb = Rgb(0x26, 0x30, 0x45);
-    /// NSH-94: the terminal's 16 colours in setup's profiles: black, red,
-    /// green, yellow, blue, magenta, cyan, white, then their bright ones, a
-    /// fifth of the way to white. Magenta is navi's violet, cyan the teal.
-    pub const ANSI: [Rgb; 16] = [
-        DARK,
-        ERROR,
-        GREEN,
-        YELLOW,
-        BLUE,
-        VIOLET,
-        TEAL,
-        FOREGROUND,
-        DIM,
-        Rgb(0xdc, 0x90, 0x9d),
-        Rgb(0x90, 0xdc, 0xae),
-        Rgb(0xdc, 0xd0, 0x91),
-        Rgb(0x7d, 0xa8, 0xd6),
-        Rgb(0xad, 0x90, 0xdc),
-        Rgb(0x70, 0xbf, 0xb1),
-        Rgb(0xdf, 0xe5, 0xed),
-    ];
 }
 
+/// NSH-90: a palette: the colours that tell one from another.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Palette {
+    /// Its name, for `NEOSH_THEME`.
+    pub name: &'static str,
+    /// The directory, and directories in the completion menu.
+    pub dir: Rgb,
+    /// The git branch.
+    pub branch: Rgb,
+    /// `user@host`.
+    pub user: Rgb,
+    /// The time.
+    pub time: Rgb,
+    /// `❯` after a success, a command that is there.
+    pub ok: Rgb,
+    /// NSH-91: navi's accent.
+    pub navi: Rgb,
+    /// The completion menu's chosen candidate.
+    pub select: Rgb,
+}
+
+const fn palette(name: &'static str, c: [u32; 7]) -> Palette {
+    const fn rgb(n: u32) -> Rgb {
+        let [_, r, g, b] = n.to_be_bytes();
+        Rgb(r, g, b)
+    }
+    Palette { name, dir: rgb(c[0]), branch: rgb(c[1]), user: rgb(c[2]), time: rgb(c[3]), ok: rgb(c[4]), navi: rgb(c[5]), select: rgb(c[6]) }
+}
+
+/// NSH-90: the nine palettes, Aurora first and the default: directory,
+/// branch, user@host, time, ok, navi, menu selection.
+pub const PALETTES: [Palette; 9] = [
+    palette("aurora", [0x4caf9e, 0x74d39a, 0x9874d3, 0x5c92cc, 0x74d39a, 0x9874d3, 0x4caf9e]),
+    palette("ocean", [0x5a9fc0, 0x6fb7b0, 0x9a8fd0, 0x6c87c4, 0x7fc4b0, 0x9a8fd0, 0x5a9fc0]),
+    palette("glacier", [0x84a9cf, 0xa3c4dc, 0xd6a0b0, 0x6b8fc2, 0xa3c4dc, 0xd6a0b0, 0x84a9cf]),
+    palette("sage", [0x7a9e7e, 0xa3a86b, 0xc49a6c, 0x8fb39a, 0x9cc4a6, 0xc49a6c, 0x7a9e7e]),
+    palette("desert", [0xd39c5f, 0x9fae86, 0xc97b63, 0xcdb77e, 0x9fae86, 0xc97b63, 0xd39c5f]),
+    palette("dusk", [0xc98fa6, 0xd8c08f, 0xa58bc4, 0xd9a38a, 0xb5c98f, 0xa58bc4, 0xc98fa6]),
+    palette("sakura", [0xa79fd6, 0x8fb0d9, 0xe3a1b5, 0xc99bc9, 0xa8d4b0, 0xe3a1b5, 0xa79fd6]),
+    palette("lavender", [0x9c8fd1, 0xc99bb8, 0xd6a9a9, 0xb591c9, 0x9fd1b5, 0xc99bb8, 0xb591c9]),
+    palette("retro", [0xd79a55, 0x7c9c86, 0xc4694f, 0xc7b46a, 0xa9c08a, 0xc4694f, 0xd79a55]),
+];
+
+/// NSH-90: Aurora, the default.
+pub const AURORA: &Palette = &PALETTES[0];
+
+impl Palette {
+    /// NSH-92: the palette named so, in any case.
+    pub fn named(name: &str) -> Option<&'static Self> {
+        PALETTES.iter().find(|p| p.name.eq_ignore_ascii_case(name.trim()))
+    }
+
+    /// NSH-94: the terminal's 16 colours in setup's profiles: black, red,
+    /// green, yellow, blue, magenta, cyan, white, then their bright ones, a
+    /// fifth of the way to white (bright black is the dim grey). Green is
+    /// the ok colour, magenta navi's, cyan the directory's, blue the time's.
+    pub fn ansi16(&self) -> [Rgb; 16] {
+        use shared::{DARK, DIM, ERROR, FOREGROUND, STRING};
+        let base = [DARK, ERROR, self.ok, STRING, self.time, self.navi, self.dir, FOREGROUND];
+        let mut all = [DIM; 16];
+        for (i, c) in base.iter().enumerate() {
+            all[i] = *c;
+            if i > 0 {
+                all[i + 8] = c.lighter();
+            }
+        }
+        all
+    }
+}
 /// A colour as the terminal is told it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Color {
@@ -179,12 +225,14 @@ pub enum Role {
     Dir,
     /// The prompt's git branch.
     Branch,
-    /// The prompt's time a command took.
+    /// The prompt's time a slow command took.
     Took,
     /// The prompt's failed status.
     Status,
     /// The prompt's clock.
     Time,
+    /// NSH-93: the prompt's `❯` after a success.
+    Ok,
     /// Text on the line: an argument.
     Text,
     /// A comment.
@@ -233,36 +281,41 @@ pub enum Role {
     MenuDirectory,
 }
 
-/// NSH-90, NSH-92, NSH-93: which colours neosh draws with.
+
+/// NSH-90, NSH-92: which colours neosh draws with.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Theme {
-    /// Aurora (NSH-90), 24-bit when `true_color`, else xterm's 256.
-    Aurora {
+    /// A palette, in 24-bit when `true_color`, else xterm's 256.
+    Palette {
+        /// Which.
+        palette: &'static Palette,
         /// Whether the terminal takes 24-bit colour.
         true_color: bool,
     },
-    /// NSH-93: the terminal's own 16 colours, `NEOSH_THEME=ansi`.
+    /// NSH-92: the terminal's own 16 colours, `NEOSH_THEME=ansi`.
     Ansi,
     /// `NO_COLOR`: none.
     Plain,
 }
 
 impl Theme {
-    /// NSH-92, NSH-93: the theme the environment asks for: `NO_COLOR` none,
-    /// `NEOSH_THEME=ansi` the terminal's 16, else Aurora, in 24-bit when
-    /// `COLORTERM` is `truecolor` or `24bit`.
+    /// NSH-90, NSH-92: the theme the environment asks for: `NO_COLOR` none,
+    /// `NEOSH_THEME=ansi` the terminal's 16, else the palette `NEOSH_THEME`
+    /// names (Aurora when unset or unknown), in 24-bit when `COLORTERM` is
+    /// `truecolor` or `24bit`.
     pub fn from_env(var: impl Fn(&str) -> Option<String>) -> Self {
         if var("NO_COLOR").is_some() {
             return Self::Plain;
         }
-        if var("NEOSH_THEME").is_some_and(|t| t.trim().eq_ignore_ascii_case("ansi")) {
+        let named = var("NEOSH_THEME").unwrap_or_default();
+        if named.trim().eq_ignore_ascii_case("ansi") {
             return Self::Ansi;
         }
         let true_color = var("COLORTERM").is_some_and(|c| {
             let c = c.trim().to_ascii_lowercase();
             c == "truecolor" || c == "24bit"
         });
-        Self::Aurora { true_color }
+        Self::Palette { palette: Palette::named(&named).unwrap_or(AURORA), true_color }
     }
 
     /// The theme the shell's variables ask for, read each time so setting
@@ -276,10 +329,10 @@ impl Theme {
         Self::from_env(|name| std::env::var(name).ok())
     }
 
-    /// NSH-92: a Aurora colour at the depth the terminal takes.
+    /// NSH-90: a colour at the depth the terminal takes.
     pub fn color(self, rgb: Rgb) -> Color {
         match self {
-            Self::Aurora { true_color: false } => Color::Fixed(rgb.xterm256()),
+            Self::Palette { true_color: false, .. } => Color::Fixed(rgb.xterm256()),
             _ => Color::Rgb(rgb),
         }
     }
@@ -287,7 +340,7 @@ impl Theme {
     /// How `role` is drawn.
     pub fn paint(self, role: Role) -> Paint {
         match self {
-            Self::Aurora { .. } => self.aurora(role),
+            Self::Palette { palette, .. } => self.palette(palette, role),
             Self::Ansi => ansi(role),
             Self::Plain => match role {
                 // Told apart without colour.
@@ -298,28 +351,59 @@ impl Theme {
         }
     }
 
-    fn aurora(self, role: Role) -> Paint {
-        use aurora::{BLUE, DIM, ERROR, FLAG, FOREGROUND, GREEN, STRING, TEAL, VIOLET, YELLOW};
+    /// NSH-93: a part of the prompt as a pill: its colour behind dark text
+    /// (the time taken's light on grey, the directory bold). None without colour.
+    pub fn pill(self, role: Role) -> Option<Paint> {
+        let (bg, fg, bold) = match self {
+            Self::Plain => return None,
+            Self::Ansi => {
+                let (bg, fg) = match role {
+                    Role::User => (2, 0),
+                    Role::Branch => (5, 0),
+                    Role::Took => (8, 7),
+                    Role::Status => (1, 0),
+                    Role::Time => (6, 0),
+                    _ => (4, 0),
+                };
+                (Color::Ansi(bg), Color::Ansi(fg), role == Role::Dir)
+            }
+            Self::Palette { palette: p, .. } => {
+                let (bg, fg) = match role {
+                    Role::User => (p.user, shared::BACKGROUND),
+                    Role::Branch => (p.branch, shared::BACKGROUND),
+                    Role::Took => (shared::TOOK, shared::FOREGROUND),
+                    Role::Status => (shared::ERROR, shared::BACKGROUND),
+                    Role::Time => (p.time, shared::BACKGROUND),
+                    _ => (p.dir, shared::BACKGROUND),
+                };
+                (self.color(bg), self.color(fg), role == Role::Dir)
+            }
+        };
+        Some(Paint { fg: Some(fg), bg: Some(bg), bold, ..Paint::default() })
+    }
+
+    fn palette(self, p: &Palette, role: Role) -> Paint {
+        use shared::{BACKGROUND, DIM, ERROR, FLAG, FOREGROUND, STRING};
         let fg = |c: Rgb| Paint { fg: Some(self.color(c)), ..Paint::default() };
         let bold = |c: Rgb| Paint { bold: true, ..fg(c) };
         match role {
-            Role::User => fg(GREEN),
-            Role::Dir => bold(TEAL),
-            Role::Branch => fg(BLUE),
-            Role::Took | Role::Parameter => fg(YELLOW),
-            Role::Status => fg(ERROR),
-            Role::Time | Role::Assignment | Role::MenuDescription | Role::Note => fg(DIM),
+            Role::User => fg(p.user),
+            Role::Dir => bold(p.dir),
+            Role::Branch => fg(p.branch),
+            Role::Time | Role::Parameter => fg(p.time),
+            Role::Ok => bold(p.ok),
+            Role::Status | Role::NotFound => fg(ERROR),
+            Role::Took | Role::Assignment | Role::MenuDescription | Role::Note => fg(DIM),
             Role::Text | Role::MenuText => fg(FOREGROUND),
             Role::Comment | Role::Hint => Paint { italic: true, ..fg(DIM) },
             Role::Arithmetic | Role::Substitution | Role::Option => fg(FLAG),
             Role::Quoted => fg(STRING),
             Role::Operator | Role::Typing => bold(FOREGROUND),
-            Role::Function | Role::Builtin | Role::Alias | Role::Command => bold(GREEN),
-            Role::Keyword => Paint { italic: true, ..bold(GREEN) },
-            Role::NotFound => bold(ERROR),
-            Role::Navi => bold(VIOLET),
-            Role::MenuSelected => Paint { bg: Some(self.color(TEAL)), ..bold(aurora::BACKGROUND) },
-            Role::MenuDirectory => fg(TEAL),
+            Role::Function | Role::Builtin | Role::Alias | Role::Command => fg(p.ok),
+            Role::Keyword => Paint { italic: true, ..fg(p.ok) },
+            Role::Navi => bold(p.navi),
+            Role::MenuSelected => Paint { bg: Some(self.color(p.select)), ..bold(BACKGROUND) },
+            Role::MenuDirectory => fg(p.dir),
         }
     }
 
@@ -349,7 +433,7 @@ impl Theme {
     }
 }
 
-/// NSH-93: roughly neosh's look before Aurora, in the terminal's own 16.
+/// NSH-92: roughly neosh's look before its palettes, in the terminal's own 16.
 fn ansi(role: Role) -> Paint {
     let c = |n: u8| Paint { fg: Some(Color::Ansi(n)), ..Paint::default() };
     let bold = |n: u8| Paint { bold: true, ..c(n) };
@@ -359,6 +443,7 @@ fn ansi(role: Role) -> Paint {
         Role::Branch => c(5),
         Role::Took | Role::Quoted => c(3),
         Role::Status => c(1),
+        Role::Ok => bold(2),
         Role::Time | Role::Note | Role::MenuDescription => Paint { dim: true, ..Paint::default() },
         Role::Text => c(7),
         Role::Comment => c(8),

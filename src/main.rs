@@ -15,6 +15,7 @@ mod histctl;
 mod histsize;
 mod navi;
 mod plugins;
+mod profiles;
 mod prompt;
 mod record;
 mod setup;
@@ -496,6 +497,10 @@ impl<IB: InputBackend> InputBackend for WithNavi<IB> {
                     host: &host,
                     clock: &clock,
                     colors: &prompt::colors(s.env_str("NEOSH_PROMPT_COLORS").as_deref(), Theme::of_shell(s)).0,
+                    theme: Theme::of_shell(s),
+                    // NSH-93: pills drawn as NEOSH_PROMPT_STYLE says, or as the terminal can.
+                    style: prompt::Style::from_setting(s.env_str("NEOSH_PROMPT_STYLE").as_deref(), s.env_str("TERM_PROGRAM").as_deref() == Some("ghostty")),
+                    width: crossterm::terminal::size().ok().map(|(columns, _)| usize::from(columns)),
                     dir: &dir,
                     home: home.as_deref(),
                     // NSH-22: asked only inside a repository.
@@ -505,7 +510,6 @@ impl<IB: InputBackend> InputBackend for WithNavi<IB> {
                     status: s.last_exit_status(),
                     took: self.took,
                     root: s.env_str("EUID").as_deref() == Some("0"),
-                    color: s.env_str("NO_COLOR").is_none(),
                 })
             });
             // NSH-18: the title and directory, for the window and new tabs.
@@ -516,7 +520,11 @@ impl<IB: InputBackend> InputBackend for WithNavi<IB> {
                 format!("{}{}", term::title(&prompt::tilde(&dir, home.as_deref())), term::directory(&host, &dir))
             });
             let theme = guard.as_deref().map_or_else(Theme::of_process, Theme::of_shell);
-            let again = InteractivePrompt { prompt: ours.unwrap_or(composed), alt_side_prompt: prompt.alt_side_prompt.clone(), continuation_prompt: prompt.continuation_prompt.clone() };
+            // NSH-93: neosh's own has a right side, and leaves a line run with its last line.
+            let again = match ours {
+                Some(p) => InteractivePrompt { prompt: p.left, alt_side_prompt: p.right, continuation_prompt: prompt.continuation_prompt.clone(), transient_prompt: Some(p.transient) },
+                None => InteractivePrompt { prompt: composed, alt_side_prompt: prompt.alt_side_prompt.clone(), continuation_prompt: prompt.continuation_prompt.clone(), transient_prompt: None },
+            };
             let titled = guard.as_ref().is_some_and(|s| term::wanted(s.env_str("TERM").as_deref()));
             drop(guard.take());
             if let Some(told) = told {
@@ -531,7 +539,13 @@ impl<IB: InputBackend> InputBackend for WithNavi<IB> {
             }
             // NSH-54: in navi mode the prompt ends in `?`.
             let in_mode = NAVI_MODE.load(Ordering::Relaxed);
-            let again = if in_mode { InteractivePrompt { prompt: navi_prompt(&again.prompt, &theme.paint(Role::Navi).paint("?")), ..again } } else { again };
+            let again = if in_mode {
+                let mark = theme.paint(Role::Navi).paint("?");
+                let transient = again.transient_prompt.as_deref().map(|t| navi_prompt(t, &mark));
+                InteractivePrompt { prompt: navi_prompt(&again.prompt, &mark), transient_prompt: transient, ..again }
+            } else {
+                again
+            };
             let read = self.inner.read_line(shell, again)?;
             let mut guard = shell.try_lock().ok();
             let theme = guard.as_deref().map_or_else(Theme::of_process, Theme::of_shell);
@@ -920,13 +934,14 @@ fn navi_mode<SE: brush_core::ShellExtensions>(shell: Option<&mut brush_core::She
     let _ = tokio::task::block_in_place(|| tokio::runtime::Handle::current().block_on(bindings.lock())).bind(esc, action);
 }
 
-/// NSH-54: the prompt with its `$` (or `#`) turned to `?`, or `? ` after it;
+/// NSH-54: the prompt with its `$` (or `#`, `❯`) turned to `?`, or `? ` after it;
 /// the `?` as given, in navi's colour (NSH-91).
 fn navi_prompt(prompt: &str, mark: &str) -> String {
     let ansi = regex::Regex::new(r"\x1b\[[0-9;]*m").unwrap();
-    if let Some(at) = prompt.rfind(['$', '#']) {
-        if ansi.replace_all(&prompt[at + 1..], "").trim().is_empty() {
-            return format!("{}{mark}{}", &prompt[..at], &prompt[at + 1..]);
+    if let Some((at, sign)) = prompt.char_indices().rev().find(|(_, c)| ['$', '#', '❯'].contains(c)) {
+        let after = at + sign.len_utf8();
+        if ansi.replace_all(&prompt[after..], "").trim().is_empty() {
+            return format!("{}{mark}{}", &prompt[..at], &prompt[after..]);
         }
     }
     format!("{prompt}{mark} ")
@@ -971,10 +986,10 @@ mod tests {
     fn navi_mode_s_prompt_ends_in_a_question_mark() {
         assert_eq!(navi_prompt("~/proj $ ", "?"), "~/proj ? ");
         assert_eq!(navi_prompt("\x1b[1;34m~/proj\x1b[0m 1 $\x1b[0m ", "?"), "\x1b[1;34m~/proj\x1b[0m 1 ?\x1b[0m ");
-        assert_eq!(navi_prompt("❯ ", "?"), "❯ ? ");
+        assert_eq!(navi_prompt("~/proj\n\x1b[1;32m❯\x1b[0m ", "?"), "~/proj\n\x1b[1;32m?\x1b[0m ");
         assert_eq!(navi_prompt("$HOME> ", "?"), "$HOME> ? ");
         // NSH-91: in navi's colour.
-        let mark = Theme::Aurora { true_color: true }.paint(Role::Navi).paint("?");
+        let mark = Theme::Palette { palette: brush_interactive::theme::AURORA, true_color: true }.paint(Role::Navi).paint("?");
         assert_eq!(navi_prompt("~/proj $ ", &mark), "~/proj \x1b[1;38;2;152;116;211m?\x1b[0m ");
     }
 

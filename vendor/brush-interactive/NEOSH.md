@@ -1,7 +1,7 @@
 # brush-interactive, as neosh uses it
 
 This is [brush-interactive](https://github.com/reubeno/brush) 0.4.0 from
-crates.io (MIT, see LICENSE), with six changes. The first: `src/reedline/validator.rs`
+crates.io (MIT, see LICENSE), with seven changes. The first: `src/reedline/validator.rs`
 takes a hook, `set_completes`, that neosh uses to say a line for navi is
 complete even when bash would read it as unfinished (`?what's wrong`, whose
 `'` opens a quote). Without it, Enter on such a line waits for more input. The same check
@@ -28,11 +28,17 @@ In vi mode ^E opens reedline's buffer editor (NSH-89), set before each line
 from the shell's `$VISUAL`/`$EDITOR`, `PATH` and exported variables; readline's
 `edit-and-execute-command` is that editor and then Enter.
 
-A sixth, `src/theme.rs` and the reedline files: neosh's colours, Aurora,
-in one place (NSH-90 to NSH-93), which neosh's own prompt reads too. The
-highlighter, the completion menu, its directories and the history hint
-take their styles from it, read from the shell's variables (`NEOSH_THEME`,
-`COLORTERM`, `NO_COLOR`), so a change at the prompt counts at the next
-line; the `?` of a line for navi is drawn in navi's violet.
+A sixth, `src/theme.rs` and the reedline files: neosh's nine palettes
+(Aurora the default) in one place (NSH-90 to NSH-92), which neosh's own
+prompt reads too. The highlighter, the completion menu, its directories
+and the history hint take their styles from it, read from the shell's
+variables (`NEOSH_THEME`, `COLORTERM`, `NO_COLOR`), so a change at the
+prompt counts at the next line; the `?` of a line for navi is drawn in
+the palette's navi colour.
+
+A seventh, `src/input_backend.rs` and `src/reedline/input_backend.rs`:
+`InteractivePrompt` has a `transient_prompt`, handed to reedline's
+`with_transient_prompt` before each line, so an entered line is left as
+`❯ command` (NSH-93).
 
 To move to a newer brush, copy the new crate here and make the same changes.

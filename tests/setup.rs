@@ -60,7 +60,7 @@ fn setup_without_a_terminal_needs_every_choice() {
     let home = Home::new("noterm");
     let out = home.neosh(&["--setup"]);
     assert_eq!(out.status.code(), Some(1));
-    assert!(String::from_utf8_lossy(&out.stderr).contains("--look starship|neosh (or --prompt '<parts>') and --yes"), "{out:?}");
+    assert!(String::from_utf8_lossy(&out.stderr).contains("--look starship|neosh (or --prompt '<parts>', or --theme <name>) and --yes"), "{out:?}");
     assert_eq!(home.neosh(&["--setup", "--look", "fish"]).status.code(), Some(2));
     assert!(!home.0.join(".neoshrc").exists());
 }
@@ -80,13 +80,36 @@ fn the_prompt_s_parts_are_chosen_without_questions() {
     let home = Home::new("parts");
     let out = home.neosh(&["--setup", "--prompt", "time folder", "--yes"]);
     assert!(out.status.success(), "{out:?}");
-    assert!(home.rc().contains("NEOSH_PROMPT='folder time'"), "{}", home.rc());
+    assert!(home.rc().contains("NEOSH_PROMPT='time folder'"), "{}", home.rc());
     let bad = home.neosh(&["--setup", "--prompt", "folder sparkles", "--yes"]);
     assert_eq!(bad.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&bad.stderr).contains("sparkles is not a part"), "{bad:?}");
     // The default parts write only the choice.
-    assert!(home.neosh(&["--setup", "--prompt", "dir branch took status", "--yes"]).status.success());
+    assert!(home.neosh(&["--setup", "--prompt", "dir branch newline | status took user host time", "--yes"]).status.success());
     assert!(!home.rc().contains("NEOSH_PROMPT"), "{}", home.rc());
+}
+
+// NSH-92: the palette alone, the rest of the block kept.
+#[test]
+fn the_palette_is_chosen_without_questions() {
+    let home = Home::new("theme");
+    assert!(home.neosh(&["--setup", "--prompt", "dir | time", "--plugins", "z", "--yes"]).status.success());
+    let out = home.neosh(&["--setup", "--theme", "dusk", "--yes"]);
+    assert!(out.status.success(), "{out:?}");
+    let rc = home.rc();
+    assert!(rc.contains("NEOSH_THEME=dusk") && rc.contains("NEOSH_PROMPT='dir | time'") && rc.contains("plugins=(z)"), "{rc}");
+    // Again: one NEOSH_THEME, the new one; Aurora, the default, writes none.
+    assert!(home.neosh(&["--setup", "--theme", "retro", "--yes"]).status.success());
+    assert_eq!(home.rc().matches("NEOSH_THEME=").count(), 1, "{}", home.rc());
+    assert!(home.rc().contains("NEOSH_THEME=retro"), "{}", home.rc());
+    // A look chosen keeps the palette.
+    assert!(home.neosh(&["--setup", "--look", "neosh", "--yes"]).status.success());
+    assert!(home.rc().contains("NEOSH_THEME=retro"), "{}", home.rc());
+    assert!(home.neosh(&["--setup", "--theme", "aurora", "--yes"]).status.success());
+    assert!(!home.rc().contains("NEOSH_THEME"), "{}", home.rc());
+    let bad = home.neosh(&["--setup", "--theme", "neon", "--yes"]);
+    assert_eq!(bad.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&bad.stderr).contains("neon is not a palette (aurora ocean glacier sage desert dusk sakura lavender retro ansi)"), "{bad:?}");
 }
 
 // NSH-76

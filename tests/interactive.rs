@@ -106,7 +106,7 @@ fn a_sentence_runs_as_a_command_then_waits_as_a_question() {
     let home = Home::new("marked");
     let screen = home.run(&["why did that fail", "", "?how about now", "exit"], &[]);
     assert!(screen.contains("why: command not found"), "{screen}");
-    assert!(screen.contains("$ ?why did that fail"), "{screen}");
+    assert!(screen.contains("❯ ?why did that fail"), "{screen}");
     let log = home.log();
     assert_eq!(log.matches("ARGS:").count(), 2, "{log}");
     assert!(log.contains("-p how about now"), "{log}");
@@ -151,7 +151,7 @@ fn the_prompt_shows_the_branch_and_history_outlives_the_session() {
     std::fs::create_dir_all(home.0.join("work/.git")).unwrap();
     std::fs::write(home.0.join("work/.git/HEAD"), "ref: refs/heads/main\n").unwrap();
     let screen = home.run(&["false", "echo from-the-first", "exit"], &[]);
-    assert!(screen.contains("~/work main 1 $"), "{screen}");
+    assert!(screen.contains(" ~/work  main \n") && screen.contains("✘ 1 "), "{screen}");
     let again = home.run(&["history", "exit"], &[]);
     assert!(again.contains("echo from-the-first"), "{again}");
     assert!(home.0.join(".neosh_history").exists());
@@ -268,7 +268,7 @@ fn navi_mode_sends_every_line_until_esc() {
     assert!(log.contains("-p *.txt and it's |"), "{log}");
     // The third: `?` right after `abc` failed asks why, then the mode begins.
     assert_eq!(log.matches("ARGS:").count(), 3, "{log}");
-    assert!(screen.contains("~/work ? what is here"), "{screen}");
+    assert!(screen.contains("? what is here"), "{screen}");
     // Esc kept what was typed, for the shell to run.
     assert!(screen.contains("abc: command not found"), "{screen}");
     // `exit` left the mode, not the shell.
@@ -377,7 +377,7 @@ fn precmd_and_preexec_run_as_in_zsh_and_leave_the_status() {
     let lines: Vec<&str> = screen.lines().map(str::trim).collect();
     assert!(lines.contains(&"pe: false") && lines.contains(&"pc saw 1"), "{screen}");
     // The status is the command's, for the prompt and for `$?`.
-    assert!(screen.contains("~/work 1 $ echo status"), "{screen}");
+    assert!(regex::Regex::new("✘ 1 .*❯ echo status").unwrap().is_match(&screen), "{screen}");
     assert!(lines.contains(&"status 1"), "{screen}");
     assert!(screen.contains("hooked $ exit"), "{screen}");
 }
@@ -429,8 +429,8 @@ fn a_line_for_navi_sets_the_status_as_a_command_does() {
         assert!(lines.contains(&want), "{want}: {screen}");
     }
     // The prompt after an answer shows no failure from before it.
-    assert!(screen.contains("~/work 1 $ ? why"), "{screen}");
-    assert!(screen.contains("~/work $ echo after-answer"), "{screen}");
+    assert!(regex::Regex::new("✘ 1 .*❯ \\? why").unwrap().is_match(&screen), "{screen}");
+    assert!(screen.lines().any(|l| l.contains("❯ echo after-answer") && !l.contains('✘')), "{screen}");
     // With no navi to ask: 127, as a command not found.
     let screen = home.run(&["PATH=/usr/bin:/bin", "? anyone", "echo none $?", "exit"], &[]);
     assert!(screen.lines().any(|l| l.trim() == "none 127"), "{screen}");
@@ -513,18 +513,18 @@ fn later_writes_nothing_and_asks_again() {
 fn setup_picks_the_prompt_s_parts_with_it_shown_as_they_change() {
     let home = Home::new("pickparts");
     std::fs::remove_file(home.0.join(".neoshrc")).unwrap();
-    // "my own", folder only and the time, done, a colour, done, no z, write it.
-    let screen = home.run(&["y", "3", "4 8", "", "time=bogus", "folder=green", "", "n", "y", "", "false", "exit"], &[("USER", "tester")]);
+    // "my own", folder for dir, no user or host, done, a colour, done, Aurora, no z, write it.
+    let screen = home.run(&["y", "2", "2 6 7", "", "time=bogus", "folder=green", "", "", "n", "y", "", "false", "exit"], &[("USER", "tester")]);
     assert!(screen.contains("[x] dir") && screen.contains("[ ] folder"), "{screen}");
     assert!(screen.contains("After a command that failed and took 12s:"), "{screen}");
     let rc = std::fs::read_to_string(home.0.join(".neoshrc")).unwrap();
-    assert!(rc.contains("NEOSH_PROMPT='folder branch took status time'"), "{rc}");
+    assert!(rc.contains("NEOSH_PROMPT='folder branch newline | status took time'"), "{rc}");
     // NSH-76: a wrong colour is said and asked again.
     assert!(screen.contains("time=bogus is not part=colour"), "{screen}");
     assert!(rc.contains("NEOSH_PROMPT_COLORS='folder=green'"), "{rc}");
     // It counts at once: the last folder, a failed status, the time.
     let after = screen.rsplit("Saved in").next().unwrap_or_default();
-    let shown = regex::Regex::new(r"\nwork 1 \d\d:\d\d \$ ").unwrap();
+    let shown = regex::Regex::new(r" work \n❯ .*✘ 1  \d\d:\d\d:\d\d [AP]M ").unwrap();
     assert!(shown.is_match(after), "{after}");
 }
 
@@ -535,42 +535,57 @@ fn stub_z(home: &Home) {
     std::fs::write(dir.join("z.sh"), "z() { echo stub-z-here; }\n").unwrap();
 }
 
-// NSH-47, NSH-50, NSH-58, NSH-78: Enter all the way is a setup done, not one
-// to offer again: the look, then plugins, then the model.
+// NSH-47, NSH-50, NSH-58, NSH-78, NSH-92: Enter all the way is a setup
+// done, not one to offer again: the look, its colours, plugins, the model.
 #[test]
 fn setup_with_every_default_is_done_and_says_how_to_begin() {
     let home = Home::new("defaults");
     std::fs::remove_file(home.0.join(".neoshrc")).unwrap();
     stub_z(&home);
-    // No Homebrew, and starship's installer cannot be fetched.
-    let curl = home.0.join("bin/curl");
-    std::fs::write(&curl, "#!/bin/sh\necho \"CURL: $*\" >> \"$HOME/navi.log\"\nexit 7\n").unwrap();
-    use std::os::unix::fs::PermissionsExt as _;
-    std::fs::set_permissions(&curl, std::fs::Permissions::from_mode(0o755)).unwrap();
-    let screen = home.run(&["", "", "", "", "", "z", "exit"], &[]);
-    assert!(home.log().contains("CURL: -sS https://starship.rs/install.sh"), "{}", home.log());
+    // Set up, neosh's own look, Aurora, z, write it, no login shell.
+    let screen = home.run(&["", "", "", "", "", "", "z", "exit"], &[]);
     assert_eq!(home.log().matches("ARGS: setup").count(), 1, "{}", home.log());
     assert!(!screen.contains("Set it up now"), "{screen}");
     let at = |s: &str| screen.find(s).unwrap_or_else(|| panic!("{s} not in {screen}"));
-    assert!(at("Step 1 of 4 · How the prompt looks") < at("Step 2 of 4 · Plugins"), "{screen}");
-    assert!(at("Step 2 of 4") < at("Step 3 of 4 · The model"), "{screen}");
-    assert!(at("Step 3 of 4") < at("Step 4 of 4 · Your login shell"), "{screen}");
+    assert!(at("Step 1 of 5 · How the prompt looks") < at("Step 2 of 5 · Colours"), "{screen}");
+    assert!(at("Step 2 of 5") < at("Step 3 of 5 · Plugins"), "{screen}");
+    assert!(at("Step 3 of 5") < at("Step 4 of 5 · The model"), "{screen}");
+    assert!(at("Step 4 of 5") < at("Step 5 of 5 · Your login shell"), "{screen}");
+    // NSH-92: each palette shown, Aurora first.
+    assert!(at(" 1  aurora") < at(" 9  retro") && at(" 9  retro") < at("10  ansi"), "{screen}");
+    assert!(screen.contains("this terminal is none of them"), "{screen}");
     // NSH-80: no, unless yes.
     assert!(screen.contains("Make neosh your login shell? [y/N]") && screen.contains("Not changed."), "{screen}");
-    // Not installed: how to install it, and neosh's own look.
-    assert!(screen.contains("brew install starship"), "{screen}");
-    assert!(screen.contains("neosh's own look for now"), "{screen}");
     assert!(screen.contains("Add z? [Y/n]"), "{screen}");
     assert!(screen.contains("neosh is ready."), "{screen}");
     let rc = std::fs::read_to_string(home.0.join(".neoshrc")).unwrap();
-    assert!(rc.contains("neosh's own look"), "{rc}");
-    assert!(rc.contains("plugins=(z)"), "{rc}");
+    assert!(rc.contains("neosh's own look") && rc.contains("plugins=(z)"), "{rc}");
+    assert!(!rc.contains("NEOSH_THEME") && !rc.contains("NEOSH_PROMPT"), "{rc}");
     // z counts at once.
     assert!(screen.contains("\nstub-z-here"), "{screen}");
     assert!(!home.run(&["exit"], &[]).contains("Set neosh up now?"));
 }
 
-// NSH-77: starship, the default, installed by Homebrew once chosen.
+// NSH-77: starship chosen and not installable: how to install it, and neosh's own look.
+#[test]
+fn starship_that_cannot_be_installed_leaves_neosh_s_own_look() {
+    let home = Home::new("nostarship");
+    std::fs::remove_file(home.0.join(".neoshrc")).unwrap();
+    // No Homebrew, and starship's installer cannot be fetched.
+    let curl = home.0.join("bin/curl");
+    std::fs::write(&curl, "#!/bin/sh\necho \"CURL: $*\" >> \"$HOME/navi.log\"\nexit 7\n").unwrap();
+    use std::os::unix::fs::PermissionsExt as _;
+    std::fs::set_permissions(&curl, std::fs::Permissions::from_mode(0o755)).unwrap();
+    // Set up, starship, Aurora, no z, no login shell.
+    let screen = home.run(&["y", "3", "", "n", "", "exit"], &[]);
+    assert!(home.log().contains("CURL: -sS https://starship.rs/install.sh"), "{}", home.log());
+    assert!(screen.contains("brew install starship"), "{screen}");
+    assert!(screen.contains("neosh's own look for now"), "{screen}");
+    let rc = std::fs::read_to_string(home.0.join(".neoshrc")).unwrap();
+    assert!(rc.contains("neosh's own look"), "{rc}");
+}
+
+// NSH-77: starship, installed by Homebrew once chosen.
 #[test]
 fn choosing_starship_installs_it_with_brew() {
     let home = Home::new("brewstarship");
@@ -581,8 +596,8 @@ fn choosing_starship_installs_it_with_brew() {
     std::fs::write(&path, brew).unwrap();
     use std::os::unix::fs::PermissionsExt as _;
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
-    // Set up, starship (installed without asking), its own preset, no z, write it.
-    let screen = home.run(&["y", "", "", "n", "", "", "echo done", "exit"], &[]);
+    // Set up, starship (installed without asking), its own preset, Aurora, no z, write it.
+    let screen = home.run(&["y", "3", "", "", "n", "", "", "echo done", "exit"], &[]);
     assert!(home.log().contains("BREW: install starship"), "{}", home.log());
     let rc = std::fs::read_to_string(home.0.join(".neoshrc")).unwrap();
     assert!(rc.contains("command -v starship >/dev/null && eval \"$(starship init bash)\""), "{rc}");
@@ -755,7 +770,7 @@ fn setup_makes_neosh_the_login_shell_on_yes() {
     std::fs::write(home.0.join(".neoshrc"), "# >>> neosh setup >>>\n# neosh's own look; `neosh --setup` changes it.\n# <<< neosh setup <<<\n").unwrap();
     // neosh's own look, no z, then yes to the login shell.
     let me = std::path::Path::new(env!("CARGO_BIN_EXE_neosh")).canonicalize().unwrap().display().to_string();
-    let screen = home.run(&[&format!("{me} --setup"), "2", "n", "y", "exit", "exit"], &[]);
+    let screen = home.run(&[&format!("{me} --setup"), "1", "", "n", "y", "exit", "exit"], &[]);
     let log = home.log();
     assert!(log.contains(&format!("SUDO: tee -a /etc/shells <{me}>")), "{log}");
     assert!(log.contains(&format!("CHSH: -s {me}")), "{log}");
@@ -777,8 +792,8 @@ fn the_system_s_prompt_and_startup_status_are_not_shown() {
     let home = Home::new("systemps1");
     std::fs::write(home.0.join(".neoshrc"), "PS1='\\h:\\W \\u\\$ '\n[ -r /no/such/bashrc_ghostty ] && . /no/such/bashrc_ghostty\n").unwrap();
     let screen = home.run(&["echo hi", "exit"], &[]);
-    assert!(screen.contains("work $ echo hi"), "{screen}");
-    assert!(!screen.contains("work 1 $"), "{screen}");
+    assert!(screen.contains(" ~/work \n") && screen.contains("❯ echo hi"), "{screen}");
+    assert!(!screen.contains("✘"), "{screen}");
 }
 
 // NSH-1: a terminal starts neosh as a login shell; ~/.neoshrc still runs,
@@ -805,15 +820,19 @@ fn a_look_with_icons_gets_its_font() {
             ("starship", "#!/bin/sh\ncase \"$1 $2\" in 'preset --list') printf 'gruvbox-rainbow\\nplain-text-symbols\\n' ;; 'preset gruvbox-rainbow') echo 'format = \"gr\"' ;; prompt*) echo '> ' ;; esac\n"),
             ("brew", "#!/bin/sh\necho \"BREW: $*\" >> \"$HOME/navi.log\"\n"),
             ("osascript", "#!/bin/sh\necho \"OSASCRIPT: $*\" >> \"$HOME/navi.log\"\n"),
+            ("open", "#!/bin/sh\necho \"OPEN: $*\" >> \"$HOME/navi.log\"\n"),
         ] {
             let path = home.0.join("bin").join(name);
             std::fs::write(&path, body).unwrap();
             std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
         }
-        // Set up, starship, gruvbox-rainbow, take it, [Terminal: use the font,] no z, write, no login shell.
-        let mut lines = vec!["y", "", "1", ""];
+        // Set up, starship, gruvbox-rainbow, take it, [Terminal: use the font,] Aurora,
+        // Terminal's colours no (Ghostty's yes), no z, write, no login shell.
+        let mut lines = vec!["y", "3", "1", ""];
         if app == "Apple_Terminal" {
-            lines.push("");
+            lines.extend(["", "", "n"]);
+        } else {
+            lines.extend(["", ""]);
         }
         lines.extend(["n", "", "", "exit"]);
         let screen = home.run(&lines, &[("TERM_PROGRAM", app)]);
@@ -821,7 +840,14 @@ fn a_look_with_icons_gets_its_font() {
         if app == "ghostty" {
             assert!(screen.contains("Ghostty draws the icons itself"), "{screen}");
             assert!(!log.contains("BREW:") && !log.contains("OSASCRIPT:"), "{log}");
+            // NSH-94: Ghostty's theme, written on yes, and how to use it.
+            let theme = std::fs::read_to_string(home.0.join(".config/ghostty/themes/neosh")).unwrap();
+            assert!(theme.contains("background = #0d1016\n") && theme.contains("palette = 6=#4caf9e\n"), "{theme}");
+            assert!(screen.contains("Use these colours in Ghostty? [Y/n]") && screen.contains("theme = neosh"), "{screen}");
         } else {
+            // NSH-94: said, asked, and on no nothing changed.
+            assert!(screen.contains("Terminal gets a profile named neosh, in aurora's colours"), "{screen}");
+            assert!(!log.contains("OPEN:"), "{log}");
             if screen.contains("none is installed") {
                 assert!(log.contains("BREW: install --cask font-jetbrains-mono-nerd-font"), "{log}");
             }

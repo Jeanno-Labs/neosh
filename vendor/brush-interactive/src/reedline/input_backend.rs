@@ -150,6 +150,15 @@ impl InputBackend for ReedlineInputBackend {
             }
             bindings.is_vi()
         };
+        // neosh: what the line is left with once entered (NSH-93); the prompt
+        // itself when there is none.
+        let transient = InteractivePrompt {
+            prompt: prompt.transient_prompt.clone().unwrap_or_else(|| prompt.prompt.clone()),
+            alt_side_prompt: if prompt.transient_prompt.is_some() { String::new() } else { prompt.alt_side_prompt.clone() },
+            continuation_prompt: prompt.continuation_prompt.clone(),
+            transient_prompt: None,
+        };
+        self.reedline = self.reedline.take().map(|r| r.with_transient_prompt(Box::new(transient)));
         if let Some(reedline) = &mut self.reedline {
             let read = reedline.read_line(&prompt);
             // neosh: what runs next gets the terminal's own cursor back.

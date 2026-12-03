@@ -1,8 +1,8 @@
-//! Setup (NSH-47 to NSH-51): how the prompt looks, plugins, the model navi
-//! answers with, and the login shell, in the terminal, written to
-//! `~/.neoshrc` between markers.
+//! Setup (NSH-47 to NSH-51): how the prompt looks, its colours, plugins,
+//! the model navi answers with, and the login shell, in the terminal,
+//! written to `~/.neoshrc` between markers.
 
-use brush_interactive::theme::Theme;
+use brush_interactive::theme::{AURORA, PALETTES, Palette, Theme};
 use std::io::{BufRead as _, IsTerminal as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -38,6 +38,8 @@ pub struct Options {
     pub preset: Option<String>,
     /// NSH-78: the plugins, from `--plugins`.
     pub plugins: Option<Vec<String>>,
+    /// NSH-92: the palette, from `--theme`.
+    pub theme: Option<String>,
 }
 
 /// NSH-51: what follows `--setup`.
@@ -84,6 +86,14 @@ pub fn parse(args: &[String]) -> Result<Options, String> {
                 options.colors = Some(words.to_string());
                 options.look = Some(Look::Neosh);
             }
+            // NSH-92
+            "--theme" => {
+                let name = args.next().ok_or("--theme takes a palette's name, as dusk")?;
+                if name != "ansi" && Palette::named(name).is_none() {
+                    return Err(format!("--theme: {name} is not a palette ({})", palette_names().join(" ")));
+                }
+                options.theme = Some(name.to_lowercase());
+            }
             // NSH-77
             "--preset" => {
                 options.preset = Some(args.next().ok_or("--preset takes one of starship's presets, as tokyo-night")?.to_string());
@@ -98,7 +108,7 @@ pub fn parse(args: &[String]) -> Result<Options, String> {
 /// NSH-47: offered when an interactive neosh starts with no `~/.neoshrc`.
 pub fn offer(rc: &Path) {
     println!("{}", bold("Welcome to neosh."));
-    println!("Start a line with ? to ask navi anything. Setup takes a minute: how the prompt\nlooks, plugins, the model that answers ?, and your login shell.");
+    println!("Start a line with ? to ask navi anything. Setup takes a minute: how the prompt\nlooks, its colours, plugins, the model that answers ?, and your login shell.");
     match ask("Set neosh up now? [Y]es, [l]ater, [n]ever: ").as_str() {
         "" | "y" | "yes" => {
             let _ = run(&Options { at_start: true, ..Options::default() }, rc);
@@ -119,38 +129,40 @@ const OWN_LOOK: &str = "# neosh's own look; `neosh --setup` changes it.";
 /// NSH-47 to NSH-50: setup itself; the exit status.
 pub fn run(options: &Options, rc: &Path) -> i32 {
     let terminal = std::io::stdin().is_terminal() && std::io::stdout().is_terminal();
-    if !terminal && !(options.look.is_some() && options.yes) {
-        eprintln!("neosh: --setup asks its questions on a terminal; without one, give --look starship|neosh (or --prompt '<parts>') and --yes");
+    if !terminal && !((options.look.is_some() || options.theme.is_some()) && options.yes) {
+        eprintln!("neosh: --setup asks its questions on a terminal; without one, give --look starship|neosh (or --prompt '<parts>', or --theme <name>) and --yes");
         return 1;
     }
-    // Every step is asked unless the look was given (NSH-51).
-    let steps = options.look.is_none();
+    // Every step is asked unless the look or the palette was given (NSH-51, NSH-92).
+    let steps = options.look.is_none() && options.theme.is_none();
+    // NSH-92: `--theme` alone changes only the palette.
+    let theme_only = options.look.is_none() && options.theme.is_some();
     let before = std::fs::read_to_string(rc).unwrap_or_default();
-    let total = 4;
+    let total = 5;
     let step = std::cell::Cell::new(0);
     let head = |title: &str| {
         step.set(step.get() + 1);
         println!("\n{}", bold(&format!("Step {} of {total} · {title}", step.get())));
     };
-    // NSH-49: the look, starship's the default (NSH-77).
+    // NSH-49: the look, neosh's own the default (NSH-93).
     if steps {
         head("How the prompt looks");
-        println!("  1  starship     {}", dim("themes and icons, drawn by starship"));
-        println!("  2  neosh's own  {}", dim("the directory, git branch and a failed status"));
-        println!("  3  my own       {}", dim("neosh's, with the parts and colours you pick"));
+        println!("  1  neosh's own  {}", dim("directory and branch; a failure, time taken, user@host and the time on the right"));
+        println!("  2  my own       {}", dim("neosh's, with the parts and colours you pick"));
+        println!("  3  starship     {}", dim("themes and icons, drawn by starship"));
     }
     let mut parts = options.parts.clone();
     let mut colors = options.colors.clone();
     let mut preset = options.preset.clone();
-    let mut look = options.look.unwrap_or_else(|| match ask("Choose [1]: ").as_str() {
-        "2" => Look::Neosh,
-        "3" => {
+    let mut look = options.look.unwrap_or_else(|| match if steps { ask("Choose [1]: ") } else { String::new() }.as_str() {
+        "2" if steps => {
             let picked = pick(&setting_in(&before, "NEOSH_PROMPT").unwrap_or_else(|| crate::prompt::DEFAULT_PARTS.into()), terminal);
             colors = pick_colors(&picked, setting_in(&before, "NEOSH_PROMPT_COLORS"), terminal);
             parts = Some(picked);
             Look::Neosh
         }
-        _ => Look::Starship,
+        "3" if steps => Look::Starship,
+        _ => Look::Neosh,
     });
     // NSH-77: starship, installed if need be, and the preset that becomes its config.
     let starship = if look == Look::Starship {
@@ -183,10 +195,31 @@ pub fn run(options: &Options, rc: &Path) -> i32 {
     } else {
         None
     };
+    // NSH-93: round pills where a Nerd Font is known to be in use.
+    let mut round = if steps && look == Look::Neosh { pill_font() } else { false };
+    // NSH-92: the palette, asked, given, or an earlier setup's.
+    let earlier_theme = setting_in(&before, "NEOSH_THEME");
+    let theme = match &options.theme {
+        Some(name) => Some(name.clone()),
+        None if steps => {
+            head("Colours");
+            let chosen = pick_theme(earlier_theme.as_deref(), round, terminal);
+            // NSH-94: the terminal's own colours to match.
+            let font = has_nerd_font(std::env::var_os("HOME").map(PathBuf::from).as_deref()).then_some(NERD_FONT.0);
+            if terminal_profile(Palette::named(&chosen).unwrap_or(AURORA), font, options.yes) && font.is_some() {
+                round = true;
+            }
+            Some(chosen)
+        }
+        None => earlier_theme,
+    };
+    let theme = theme.filter(|t| t != AURORA.name);
+    // NSH-93: an earlier setup's pill style is kept when not asked.
+    let style = if steps { round.then(|| "round".to_string()) } else { setting_in(&before, "NEOSH_PROMPT_STYLE") };
     // NSH-78: the plugins; an earlier setup's are kept when not asked.
     let plugins = match &options.plugins {
         _ if own_plugins(&before) => {
-            if steps || options.plugins.is_some() {
+            if (steps || options.plugins.is_some()) && !theme_only {
                 if steps {
                     head("Plugins");
                 }
@@ -203,6 +236,11 @@ pub fn run(options: &Options, rc: &Path) -> i32 {
     };
     // NSH-49
     let mut lines = match look {
+        // NSH-92: `--theme` alone: the block as it was, with the palette.
+        _ if theme_only => {
+            let kept: Vec<String> = block(&before).unwrap_or_default().iter().filter(|l| !l.trim().starts_with("NEOSH_THEME=")).map(|l| (*l).to_string()).collect();
+            if kept.is_empty() { vec![OWN_LOOK.to_string()] } else { kept }
+        }
         // NSH-74: the parts, unless they are the default ones.
         Look::Neosh => {
             let mut lines = vec![OWN_LOOK.to_string()];
@@ -212,6 +250,10 @@ pub fn run(options: &Options, rc: &Path) -> i32 {
             // NSH-76: the colours, unless they are the default ones.
             if let Some(c) = colors.filter(|c| !c.trim().is_empty()) {
                 lines.push(format!("NEOSH_PROMPT_COLORS={}", quote(c.trim())));
+            }
+            // NSH-93: round pills, where neosh would not know a Nerd Font is there.
+            if let Some(style) = style.filter(|s| !(s == "round" && std::env::var("TERM_PROGRAM").is_ok_and(|t| t == "ghostty"))) {
+                lines.push(format!("NEOSH_PROMPT_STYLE={style}"));
             }
             lines
         }
@@ -225,8 +267,11 @@ pub fn run(options: &Options, rc: &Path) -> i32 {
             lines
         }
     };
-    if let Some(names) = plugins.filter(|p| !p.is_empty()) {
+    if let Some(names) = plugins.filter(|p| !p.is_empty() && !theme_only) {
         lines.push(format!("plugins=({})", names.join(" ")));
+    }
+    if let Some(name) = &theme {
+        lines.push(format!("NEOSH_THEME={name}"));
     }
     // NSH-50: shown, then written only on yes; neosh's own look, which sets
     // nothing, is written without asking unless it takes an earlier look out.
@@ -449,10 +494,7 @@ fn nerd_font(preset: Option<&str>) {
         }
     }
     if app == "Apple_Terminal" {
-        let set = format!("tell application \"Terminal\" to set font name of default settings to \"{postscript}\"");
-        if yes_no(&format!("Use {said} in Terminal? [Y/n] "), true)
-            && find("osascript").is_some_and(|o| Command::new(o).args(["-e", &set]).stdout(Stdio::null()).status().is_ok_and(|s| s.success()))
-        {
+        if yes_no(&format!("Use {said} in Terminal? [Y/n] "), true) && terminal_font(postscript) {
             println!("{}", dim("· Terminal's default profile uses it; new windows show the icons."));
         } else {
             println!("{}", dim(&format!("· Choose {said} in Terminal › Settings › Profiles › Text › Font.")));
@@ -500,20 +542,20 @@ fn setting_in(rc: &str, name: &str) -> Option<String> {
 /// NSH-74: the parts of neosh's own prompt, picked by number with the prompt
 /// shown as it would be after each change; the parts picked.
 fn pick(start: &str, terminal: bool) -> String {
-    use crate::prompt::{PARTS, shown};
-    let mut on: Vec<&str> = shown(Some(start)).0;
-    println!("\nType numbers to switch parts on or off ({}), Enter when done.", dim("as 4 8"));
+    use crate::prompt::{PARTS, RIGHT, shown};
+    let mut on: Vec<&str> = shown(Some(start)).0.into_iter().filter(|p| *p != RIGHT).collect();
+    println!("\nType numbers to switch parts on or off ({}), Enter when done.", dim("as 2 6"));
     loop {
         for (i, (part, what)) in PARTS.iter().enumerate() {
             let mark = if on.contains(part) { "[x]" } else { "[ ]" };
             println!("  {:>2} {mark} {part:<8} {}", i + 1, dim(what));
         }
-        let show: Vec<&str> = PARTS.iter().map(|(p, _)| *p).filter(|p| on.contains(p)).collect();
-        let preview = preview(&show, None, terminal);
+        let spec = arranged(&on);
+        let preview = preview(&shown(Some(&spec)).0, None, terminal);
         println!("\n  {}\n{preview}\n", dim("After a command that failed and took 12s:"));
         let answer = ask("Switch [Enter: done]: ");
         if answer.is_empty() {
-            return show.join(" ");
+            return spec;
         }
         for word in answer.split([' ', ',']).filter(|w| !w.is_empty()) {
             match word.parse::<usize>().ok().and_then(|n| PARTS.get(n.wrapping_sub(1))) {
@@ -534,9 +576,36 @@ fn pick(start: &str, terminal: bool) -> String {
     }
 }
 
+/// NSH-74, NSH-93: the parts on, in setup's order: the directory and branch
+/// on the left, the rest on the right.
+fn arranged(on: &[&str]) -> String {
+    use crate::prompt::PARTS;
+    let left_side = |p: &str| ["dir", "folder", "branch", "newline"].contains(&p);
+    let side = |left: bool| PARTS.iter().map(|(p, _)| *p).filter(|p| on.contains(p) && left_side(p) == left).collect::<Vec<_>>().join(" ");
+    let (left, right) = (side(true), side(false));
+    if right.is_empty() { left } else { format!("{left} | {right}").trim().to_string() }
+}
+
 /// NSH-74: neosh's own prompt with these parts and colours, as after a
 /// command that failed and took 12s, in the directory setup runs in.
 fn preview(show: &[&str], colors: Option<&str>, terminal: bool) -> String {
+    let theme = if terminal { Theme::of_process() } else { Theme::Plain };
+    sample(show, colors, theme, style(false), 1).shown(width())
+}
+
+/// NSH-93: the pills' style here: `NEOSH_PROMPT_STYLE`, else round in Ghostty or when `round`.
+fn style(round: bool) -> crate::prompt::Style {
+    let app = std::env::var("TERM_PROGRAM").unwrap_or_default();
+    let ghostty = in_ghostty(&app, std::env::var_os("GHOSTTY_RESOURCES_DIR").is_some());
+    crate::prompt::Style::from_setting(std::env::var("NEOSH_PROMPT_STYLE").ok().as_deref(), round || ghostty)
+}
+
+fn width() -> usize {
+    crossterm::terminal::size().map_or(80, |(w, _)| usize::from(w))
+}
+
+/// neosh's own prompt here, drawn so.
+fn sample(show: &[&str], colors: Option<&str>, theme: Theme, style: crate::prompt::Style, status: u8) -> crate::prompt::Prompt {
     use crate::prompt::{Parts, branch, clock, render};
     let dir = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("/"));
     let home = std::env::var_os("HOME").map(PathBuf::from);
@@ -546,22 +615,163 @@ fn preview(show: &[&str], colors: Option<&str>, terminal: bool) -> String {
         user: &user,
         host: &hostname(),
         clock: &clock(),
-        colors: &crate::prompt::colors(colors, Theme::of_process()).0,
+        colors: &crate::prompt::colors(colors, theme).0,
+        theme,
+        style,
+        width: None,
         dir: &dir,
         home: home.as_deref(),
         branch: Some(branch(&dir).unwrap_or_else(|| "main".into())),
         changed: false,
-        status: 1,
-        took: Some(std::time::Duration::from_secs(12)),
+        status,
+        took: (status != 0).then(|| std::time::Duration::from_secs(12)),
         root: false,
-        color: terminal && std::env::var_os("NO_COLOR").is_none(),
     })
+}
+
+/// NSH-92: the palettes' names, then `ansi`.
+fn palette_names() -> Vec<String> {
+    PALETTES.iter().map(|p| p.name.to_string()).chain(["ansi".to_string()]).collect()
+}
+
+/// NSH-92: picks a palette by number (or name), each shown as a prompt
+/// drawn in it; Enter keeps an earlier setup's, else Aurora.
+fn pick_theme(earlier: Option<&str>, round: bool, terminal: bool) -> String {
+    let names = palette_names();
+    let start = earlier.and_then(|e| names.iter().position(|n| n.eq_ignore_ascii_case(e))).unwrap_or(0);
+    let true_color = std::env::var("COLORTERM").is_ok_and(|c| c == "truecolor" || c == "24bit");
+    println!("  {}", dim("The prompt, highlighting, completions and navi's ?, in one of these:"));
+    let show = ["dir", "branch", "newline", "|", "user", "host", "time"];
+    for (i, name) in names.iter().enumerate() {
+        let theme = match Palette::named(name) {
+            _ if !terminal || std::env::var_os("NO_COLOR").is_some() => Theme::Plain,
+            Some(palette) => Theme::Palette { palette, true_color },
+            None => Theme::Ansi,
+        };
+        let drawn = sample(&show, None, theme, style(round), 0);
+        let line = drawn.left.split('\n').next().unwrap_or_default().to_string();
+        let what = if name == "ansi" { format!("  {}", dim("your terminal's own colours")) } else { String::new() };
+        println!("  {:>2}  {name:<9} {line} {}{what}", i + 1, drawn.right);
+    }
+    loop {
+        let answer = ask(&format!("Choose [{}]: ", start + 1));
+        if answer.is_empty() {
+            return names[start].clone();
+        }
+        let by_number = answer.parse::<usize>().ok().and_then(|n| names.get(n.wrapping_sub(1)));
+        match by_number.or_else(|| names.iter().find(|n| **n == answer)) {
+            Some(name) => return name.clone(),
+            None => println!("{}", dim(&format!("· {answer} is not one of the numbers"))),
+        }
+    }
+}
+
+/// NSH-93: whether the terminal draws a Nerd Font's symbols, for round
+/// pills: Ghostty does itself; Terminal does once its font is one, asked
+/// when one is installed (NSH-84). Else square, and said how to round them.
+fn pill_font() -> bool {
+    let app = std::env::var("TERM_PROGRAM").unwrap_or_default();
+    if in_ghostty(&app, std::env::var_os("GHOSTTY_RESOURCES_DIR").is_some()) {
+        println!("{}", dim("· Ghostty draws the pills' round ends itself."));
+        return true;
+    }
+    let (postscript, said) = NERD_FONT;
+    if app == "Apple_Terminal"
+        && has_nerd_font(std::env::var_os("HOME").map(PathBuf::from).as_deref())
+        && yes_no(&format!("Round pills need a Nerd Font: use {said} in Terminal? [Y/n] "), true)
+        && terminal_font(postscript)
+    {
+        println!("{}", dim("· Terminal's default profile uses it; new windows show round pills."));
+        return true;
+    }
+    println!("{}", dim("· Square pills: round ones need a Nerd Font in the terminal, then NEOSH_PROMPT_STYLE=round."));
+    false
+}
+
+/// NSH-84: sets the font of Terminal's default profile.
+fn terminal_font(postscript: &str) -> bool {
+    let set = format!("tell application \"Terminal\" to set font name of default settings to \"{postscript}\"");
+    find("osascript").is_some_and(|o| Command::new(o).args(["-e", &set]).stdout(Stdio::null()).status().is_ok_and(|s| s.success()))
+}
+
+/// NSH-94: the palette as the terminal's own colours, in a profile named
+/// neosh, said and asked first (`--yes` takes it); whether a profile with
+/// the Nerd Font `font` was made the terminal's.
+fn terminal_profile(palette: &Palette, font: Option<&str>, yes: bool) -> bool {
+    use crate::profiles::{Terminal, detect};
+    let tmux = || {
+        std::env::var_os("TMUX")?;
+        let out = Command::new(find("tmux")?).args(["display-message", "-p", "#{client_termtype} #{client_termname}"]).stderr(Stdio::null()).output().ok()?;
+        Some(String::from_utf8_lossy(&out.stdout).into_owned())
+    };
+    let Some(terminal) = detect(|n| std::env::var(n).ok(), tmux) else {
+        println!("{}", dim("· neosh has these colours as a profile for Terminal, iTerm2 and Ghostty; this terminal is none of them."));
+        return false;
+    };
+    let home = PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
+    let name = palette.name;
+    let in_font = font.map(|_| format!(", in {}", NERD_FONT.1)).unwrap_or_default();
+    let (said, app) = match terminal {
+        Terminal::Ghostty => (format!("{} is written as Ghostty's theme neosh, in {name}'s colours; you then add `theme = neosh` to Ghostty's config.", tilde(&ghostty_theme(&home))), "Ghostty"),
+        Terminal::ITerm => (format!("{} is written: an iTerm2 profile named neosh, in {name}'s colours{in_font}.", tilde(&iterm_profile(&home))), "iTerm2"),
+        Terminal::Apple => (format!("Terminal gets a profile named neosh, in {name}'s colours{in_font}: a window opens with it, and new windows use it."), "Terminal"),
+    };
+    println!("\nYour terminal can match: {said}");
+    if !yes && !yes_no(&format!("Use these colours in {app}? [Y/n] "), true) {
+        println!("{}", dim("· Not changed. Run neosh --setup to do it later."));
+        return false;
+    }
+    let done = match terminal {
+        Terminal::Ghostty => write(&ghostty_theme(&home), &crate::profiles::ghostty(palette)).map(|()| {
+            println!("{}", dim("· Saved. Add this line to Ghostty's config (⌘, opens it), then reload it (⌘⇧,):"));
+            println!("  theme = neosh");
+        }),
+        Terminal::ITerm => write(&iterm_profile(&home), &crate::profiles::iterm(palette, font)).map(|()| {
+            println!("{}", dim("· Saved. Choose neosh in iTerm2 › Settings › Profiles, and Other Actions › Set as Default."));
+        }),
+        Terminal::Apple => {
+            let file = std::env::temp_dir().join("neosh.terminal");
+            write(&file, &crate::profiles::apple_terminal(palette)).and_then(|()| {
+                let run = |program: &str, args: &[&str]| find(program).is_some_and(|p| Command::new(p).args(args).stdout(Stdio::null()).status().is_ok_and(|s| s.success()));
+                let opened = run("open", &[&file.display().to_string()]);
+                if opened && run("osascript", &["-e", &crate::profiles::apple_default(font)]) {
+                    println!("{}", dim("· Terminal's default profile is neosh now."));
+                    Ok(())
+                } else {
+                    Err(std::io::Error::other("Terminal did not take the profile"))
+                }
+            })
+        }
+    };
+    match done {
+        Ok(()) => terminal != Terminal::Ghostty,
+        Err(e) => {
+            println!("neosh could not set up {app}'s colours: {e}");
+            false
+        }
+    }
+}
+
+/// NSH-94: where Ghostty's theme and iTerm2's profile go.
+fn ghostty_theme(home: &Path) -> PathBuf {
+    home.join(".config/ghostty/themes/neosh")
+}
+
+fn iterm_profile(home: &Path) -> PathBuf {
+    home.join("Library/Application Support/iTerm2/DynamicProfiles/neosh.json")
+}
+
+fn write(path: &Path, text: &str) -> std::io::Result<()> {
+    if let Some(dir) = path.parent() {
+        std::fs::create_dir_all(dir)?;
+    }
+    std::fs::write(path, text)
 }
 
 /// NSH-76: the colours of the parts picked, typed as `part=colour` with the
 /// prompt shown again each time; `None` keeps neosh's.
 fn pick_colors(parts: &str, start: Option<String>, terminal: bool) -> Option<String> {
-    let show: Vec<&str> = parts.split_whitespace().collect();
+    let show = crate::prompt::shown(Some(parts)).0;
     let mut colors = start;
     println!(
         "\nColours: type part=colour to change one ({}), none for no colours, default for neosh's; Enter when done.",
@@ -846,7 +1056,7 @@ mod tests {
         assert!(args(&["--look", "fish"]).is_err());
         // NSH-75
         let o = args(&["--prompt", "time dir user", "--yes"]).unwrap();
-        assert_eq!((o.look, o.parts.as_deref()), (Some(Look::Neosh), Some("user dir time")));
+        assert_eq!((o.look, o.parts.as_deref()), (Some(Look::Neosh), Some("time dir user")));
         assert!(args(&["--prompt", "dir sparkles"]).unwrap_err().contains("sparkles is not a part"));
         // NSH-76, NSH-77
         assert_eq!(args(&["--colors", "dir=red"]).unwrap().colors.as_deref(), Some("dir=red"));
@@ -854,6 +1064,19 @@ mod tests {
         assert_eq!((o.look, o.preset.as_deref()), (Some(Look::Starship), Some("tokyo-night")));
         assert_eq!(args(&["--look", "starship"]).unwrap().look, Some(Look::Starship));
         assert!(args(&["--what"]).is_err());
+        // NSH-92
+        assert_eq!(args(&["--theme", "Dusk"]).unwrap().theme.as_deref(), Some("dusk"));
+        assert_eq!(args(&["--theme", "ansi"]).unwrap().theme.as_deref(), Some("ansi"));
+        assert!(args(&["--theme", "neon"]).unwrap_err().contains("neon is not a palette (aurora ocean glacier sage desert dusk sakura lavender retro ansi)"));
+    }
+
+    // NSH-74, NSH-93
+    #[test]
+    fn my_own_parts_go_on_their_sides() {
+        assert_eq!(arranged(&["time", "dir", "newline", "branch", "status", "took", "user", "host"]), crate::prompt::DEFAULT_PARTS);
+        assert_eq!(arranged(&["folder", "time"]), "folder | time");
+        assert_eq!(arranged(&["time"]), "| time");
+        assert_eq!(arranged(&["dir"]), "dir");
     }
 
     #[test]

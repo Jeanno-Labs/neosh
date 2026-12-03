@@ -48,4 +48,7 @@ pub struct InteractivePrompt {
     pub alt_side_prompt: String,
     /// Prompt to display on a continuation line of input.
     pub continuation_prompt: String,
+    /// neosh: the prompt a line is left with once entered (as powerlevel10k's
+    /// transient prompt), with no alternate side; `None` leaves it as it is.
+    pub transient_prompt: Option<String>,
 }
