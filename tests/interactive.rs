@@ -599,6 +599,8 @@ fn choosing_starship_installs_it_with_brew() {
     // Set up, starship (installed without asking), its own preset, Aurora, no z, write it.
     let screen = home.run(&["y", "3", "", "", "n", "", "", "echo done", "exit"], &[]);
     assert!(home.log().contains("BREW: install starship"), "{}", home.log());
+    // NSH-96: and carapace, which Tab completes from.
+    assert!(home.log().contains("BREW: install carapace"), "{}", home.log());
     let rc = std::fs::read_to_string(home.0.join(".neoshrc")).unwrap();
     assert!(rc.contains("command -v starship >/dev/null && eval \"$(starship init bash)\""), "{rc}");
     assert!(!rc.contains("plugins="), "{rc}");
@@ -839,7 +841,7 @@ fn a_look_with_icons_gets_its_font() {
         let log = home.log();
         if app == "ghostty" {
             assert!(screen.contains("Ghostty draws the icons itself"), "{screen}");
-            assert!(!log.contains("BREW:") && !log.contains("OSASCRIPT:"), "{log}");
+            assert!(!log.contains("BREW: install --cask") && !log.contains("OSASCRIPT:"), "{log}");
             // NSH-94: Ghostty's theme, written on yes, and how to use it.
             let theme = std::fs::read_to_string(home.0.join(".config/ghostty/themes/neosh")).unwrap();
             assert!(theme.contains("background = #0d1016\n") && theme.contains("palette = 6=#4caf9e\n"), "{theme}");
@@ -909,4 +911,37 @@ fn ctrl_e_edits_the_line_in_editor_in_vi_mode() {
     let lines: Vec<&str> = screen.lines().map(str::trim).collect();
     assert!(lines.contains(&"helloX"), "{screen}");
     assert!(lines.contains(&"edited-hi"), "{screen}");
+}
+
+// NSH-98: Tab matches as zsh's matchers do: in any case, then inside the name.
+#[test]
+fn tab_matches_in_any_case_and_inside_names() {
+    let home = Home::new("tabmatch");
+    std::fs::create_dir_all(home.0.join("work/Downloads")).unwrap();
+    std::fs::create_dir_all(home.0.join("work/Documents")).unwrap();
+    std::fs::write(home.0.join("work/Notes.txt"), "the-notes\n").unwrap();
+    let screen = home.run(&["@type cd dl\t", "", "pwd", "cd ..", "@type cat note\t", "", "exit"], &[]);
+    assert!(screen.contains("/work/Downloads\n"), "{screen}");
+    assert!(screen.contains("the-notes"), "{screen}");
+}
+
+// NSH-96, NSH-97, NSH-99: carapace's candidates, with what each is beside it;
+// `NEOSH_COMPLETION=bash` leaves carapace out, `off` bash-completion too.
+#[test]
+fn carapace_describes_what_tab_offers() {
+    let home = Home::new("carapace");
+    let carapace = home.0.join("bin/carapace");
+    std::fs::write(
+        &carapace,
+        "#!/bin/sh\ncase \"$1\" in --list) echo frob ;; *) echo '{\"values\":[{\"value\":\"alpha\",\"description\":\"the first one\"},{\"value\":\"beta\",\"description\":\"the second one\"}]}' ;; esac\n",
+    )
+    .unwrap();
+    use std::os::unix::fs::PermissionsExt as _;
+    std::fs::set_permissions(&carapace, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let screen = home.run(&["@type frob \t", "@esc", "", "exit"], &[]);
+    assert!(screen.contains("alpha") && screen.contains("the first one") && screen.contains("the second one"), "{screen}");
+    let screen = home.run(&["@type frob \t", "@esc", "", "exit"], &[("NEOSH_COMPLETION", "bash")]);
+    assert!(!screen.contains("the first one"), "{screen}");
+    let screen = home.run(&["echo \"bc=${BASH_COMPLETION_VERSINFO[0]:-none}\"", "exit"], &[("NEOSH_COMPLETION", "off")]);
+    assert!(screen.contains("bc=none"), "{screen}");
 }

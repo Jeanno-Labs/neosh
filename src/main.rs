@@ -7,6 +7,7 @@
 mod away;
 mod bang;
 mod cd;
+mod complete;
 mod dots;
 mod editing;
 mod errors;
@@ -225,6 +226,10 @@ async fn run(args: Args) -> Result<u8, ShellError> {
     if interactive && !args.norc {
         plugins::load(&mut *shell.lock().await).await;
     }
+    // NSH-95: bash-completion's definitions, once the rc and plugins have run.
+    if interactive {
+        complete::load(&mut *shell.lock().await).await;
+    }
     // NSH-82: the first prompt shows no status of the startup files (macOS's
     // /etc/bashrc ends on a failed test in any terminal but Terminal.app).
     if interactive {
@@ -244,6 +249,8 @@ async fn run(args: Args) -> Result<u8, ShellError> {
         // NSH-18: VS Code's command marks, where brush finds them supported.
         let ui = brush_interactive::UIOptions { terminal_shell_integration: true, ..Default::default() };
         brush_interactive::set_completes(completes);
+        // NSH-96 to NSH-98: carapace's candidates and zsh's matchers.
+        brush_interactive::set_aids(complete::aids());
         let mut input = WithNavi::new(brush_interactive::ReedlineInputBackend::new(&ui, &shell)?);
         brush_interactive::InteractiveShell::new(&shell, &mut input, &(&ui).into())?.run_interactively().await?;
         // NSH-27: the file as long as HISTFILESIZE says, now history is written.

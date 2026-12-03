@@ -86,6 +86,8 @@ navi's manual, `navi setup` and `navi usage`. This manual covers the shell.
 - Step 3 of 5, plugins: offers each plugin neosh knows by name (today `z`), yes by
   default, written as `plugins=(z)`. If your `~/.neoshrc` names plugins itself, outside
   the markers, setup leaves them alone.
+  It then installs bash-completion@2 and carapace with Homebrew when missing, without
+  asking (see Tab completion).
 - Step 4 of 5, the model: runs `navi setup` to choose the model that answers `?`. With no
   `navi` on `$PATH`, it says how to install navi and goes on.
 - Step 5 of 5, your login shell: whether terminals should start neosh. No unless you say
@@ -303,6 +305,24 @@ them; `z -x` forgets this directory. `plugin update` brings it up to date.
 
 **Aliases** run as bash runs them, redirects, pipes, quotes and `;` included (as rupa/z's
 `alias z='_z 2>&1'`).
+
+## Tab completion
+
+- Commands' arguments complete out of the box, as in zsh: `git checkout <Tab>` lists
+  branches, `git <Tab>` subcommands, `ssh <Tab>` hosts.
+- [carapace](https://carapace.sh) completes the commands it knows (about a thousand), with
+  what each candidate is shown dim beside it. bash-completion completes the rest, and
+  files when nothing else does. Setup installs both with Homebrew; neosh loads them at
+  start, and a program's own completion file at the first Tab on it.
+- Matching is zsh's: lower case matches any case (`cd dow` finds `Downloads`); when
+  nothing starts with the word, a name with it inside, or with its letters in order,
+  matches (`cd dl` finds `Downloads`, `ls --colr` finds `--color`). The matched letters
+  are marked.
+- `complete` in `~/.neoshrc` or a plugin works as in bash and is kept, but carapace answers
+  first for the commands it knows.
+- `NEOSH_COMPLETION=bash` (in the environment or `~/.neoshrc`) leaves carapace out;
+  `NEOSH_COMPLETION=off` bash-completion too. Matching stays.
+- carapace is given up after half a second, so Tab stays quick.
 
 ## Hooks and integrations
 

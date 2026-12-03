@@ -7,6 +7,7 @@ mod prompt;
 mod validator;
 
 pub use input_backend::ReedlineInputBackend;
+pub use completer::{Aids, Candidate, set_aids};
 pub use validator::{Completes, set_completes};
 
 /// neosh: a theme's paint as reedline draws it (NSH-90).

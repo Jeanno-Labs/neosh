@@ -33,7 +33,7 @@ mod completion;
 #[cfg(feature = "reedline")]
 mod reedline;
 #[cfg(feature = "reedline")]
-pub use reedline::{Completes, ReedlineInputBackend, set_completes};
+pub use reedline::{Aids, Candidate, Completes, ReedlineInputBackend, set_aids, set_completes};
 
 // Basic shell
 #[cfg(feature = "basic")]

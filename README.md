@@ -89,6 +89,9 @@ not what they hold.
 - bash's language and builtins: job control, history expansion (`!!`,
   `^old^new`), `set -o vi` (^E edits the line in `$EDITOR`), `CDPATH`, `shopt -s cdspell`; autocd on, so `..`
   and `...` (`../..`) go up as in zsh.
+- Tab completes as zsh does: commands' arguments with descriptions
+  (carapace, bash-completion), any case, and inside names (`cd dl` finds
+  `Downloads`).
 - The prompt, two lines of pills: the directory and git branch on the left;
   a failed status, slow-command time, user@host and the time on the right;
   `❯` below. A line run keeps only `❯` and the command. Nine palettes (aurora

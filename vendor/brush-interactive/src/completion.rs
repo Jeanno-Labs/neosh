@@ -9,6 +9,7 @@ pub(crate) async fn complete_async(
     pos: usize,
 ) -> brush_core::completion::Completions {
     let working_dir = shell.working_dir().to_path_buf();
+    let home = shell.env_str("HOME").map(|h| h.trim_end_matches('/').to_string());
 
     // Intentionally ignore any errors that arise.
     let completion_future = shell.complete(line, pos);
@@ -71,9 +72,25 @@ pub(crate) async fn complete_async(
                 working_dir.as_ref(),
                 completing_end_of_line,
                 quote_char,
+                home.as_deref(),
             )
         })
         .collect();
+
+    // neosh (NSH-98): a word written from `~/` stays so, as in bash and zsh,
+    // rather than becoming the home folder's path.
+    let token = line
+        .get(completions.insertion_index..completions.insertion_index + completions.delete_count)
+        .unwrap_or("");
+    if token.starts_with("~/") {
+        if let Some(home) = home.filter(|h| !h.is_empty()) {
+            for candidate in &mut completions.candidates {
+                if let Some(rest) = candidate.strip_prefix(home.as_str()).filter(|r| r.starts_with('/')) {
+                    *candidate = format!("~{rest}");
+                }
+            }
+        }
+    }
 
     completions
 }
@@ -85,11 +102,14 @@ fn postprocess_completion_candidate(
     working_dir: &Path,
     completing_end_of_line: bool,
     quote_char: Option<char>,
+    home: Option<&str>,
 ) -> String {
     if options.treat_as_filenames {
         // Check if it's a directory.
         if !brush_core::sys::fs::ends_with_path_separator(&candidate) {
-            let candidate_path = Path::new(&candidate);
+            // neosh: `~/x` is in the home folder.
+            let in_home = candidate.strip_prefix("~/").zip(home).map(|(rest, home)| Path::new(home).join(rest));
+            let candidate_path = in_home.as_deref().unwrap_or_else(|| Path::new(&candidate));
             let abs_candidate_path = if candidate_path.is_absolute() {
                 PathBuf::from(candidate_path)
             } else {
