@@ -60,7 +60,9 @@ impl ReedlineInputBackend {
                 .with_marker("")
                 .with_columns(10)
                 .with_selected_text_style(Color::Blue.bold().reverse())
-                .with_selected_match_text_style(Color::Blue.bold().reverse()),
+                .with_selected_match_text_style(Color::Blue.bold().reverse())
+                // neosh (NSH-97): what each candidate is, dim beside it.
+                .with_description_text_style(nu_ansi_term::Style::new().dimmed()),
         );
 
         // Set up default history-based hinter.
