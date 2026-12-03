@@ -200,6 +200,10 @@ pub fn run(options: &Options, rc: &Path) -> i32 {
         }
         None => earlier_plugins(&before),
     };
+    // NSH-95, NSH-96: what Tab completes from.
+    if steps {
+        completions();
+    }
     // NSH-49
     let mut lines = match look {
         // NSH-74: the parts, unless they are the default ones.
@@ -458,6 +462,38 @@ fn nerd_font(preset: Option<&str>) {
         }
     } else {
         println!("{}", dim(&format!("· Choose {said} in your terminal's font settings to see the icons.")));
+    }
+}
+
+/// NSH-95, NSH-96: bash-completion and carapace, which Tab completes from,
+/// installed by Homebrew when missing, without asking, as starship is.
+fn completions() {
+    use crate::complete::{Mode, bash_completion, mode};
+    let mode = mode(std::env::var("NEOSH_COMPLETION").ok().as_deref());
+    if matches!(mode, Mode::Off) {
+        return;
+    }
+    let brew = brew();
+    let prefix = brew.as_deref().and_then(Path::parent).and_then(Path::parent).map(|p| p.display().to_string());
+    let beside = |name: &str| brew.as_deref().and_then(Path::parent).is_some_and(|d| d.join(name).is_file());
+    let mut missing = Vec::new();
+    if bash_completion(prefix.as_deref()).is_none() {
+        missing.push("bash-completion@2");
+    }
+    if matches!(mode, Mode::All) && find("carapace").is_none() && !beside("carapace") {
+        missing.push("carapace");
+    }
+    if missing.is_empty() {
+        return;
+    }
+    let names = missing.join(" and ");
+    let Some(brew) = brew else {
+        println!("{}", dim(&format!("· Tab completes commands' arguments with {names}; install them to have it.")));
+        return;
+    };
+    println!("\nTab completes commands' arguments with {names}; installing…");
+    for name in missing {
+        brew_install(&brew, &[name]);
     }
 }
 

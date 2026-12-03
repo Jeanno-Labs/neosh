@@ -568,6 +568,8 @@ fn choosing_starship_installs_it_with_brew() {
     // Set up, starship (installed without asking), its own preset, no z, write it.
     let screen = home.run(&["y", "", "", "n", "", "", "echo done", "exit"], &[]);
     assert!(home.log().contains("BREW: install starship"), "{}", home.log());
+    // NSH-96: and carapace, which Tab completes from.
+    assert!(home.log().contains("BREW: install carapace"), "{}", home.log());
     let rc = std::fs::read_to_string(home.0.join(".neoshrc")).unwrap();
     assert!(rc.contains("command -v starship >/dev/null && eval \"$(starship init bash)\""), "{rc}");
     assert!(!rc.contains("plugins="), "{rc}");
@@ -804,7 +806,7 @@ fn a_look_with_icons_gets_its_font() {
         let log = home.log();
         if app == "ghostty" {
             assert!(screen.contains("Ghostty draws the icons itself"), "{screen}");
-            assert!(!log.contains("BREW:") && !log.contains("OSASCRIPT:"), "{log}");
+            assert!(!log.contains("BREW: install --cask") && !log.contains("OSASCRIPT:"), "{log}");
         } else {
             if screen.contains("none is installed") {
                 assert!(log.contains("BREW: install --cask font-jetbrains-mono-nerd-font"), "{log}");
