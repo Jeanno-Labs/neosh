@@ -11,6 +11,8 @@ pub use input_backend::{InputBackend, InteractivePrompt, ReadResult};
 
 pub mod numbers;
 
+pub mod theme;
+
 mod options;
 pub use options::UIOptions;
 

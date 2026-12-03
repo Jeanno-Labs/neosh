@@ -282,11 +282,27 @@ fn navi_mode_sends_every_line_until_esc() {
 fn a_line_for_navi_is_not_highlighted_as_bash() {
     let home = Home::new("plain");
     let raw = home.run(&["echo \"shellside\"", "?what is \"quoted\" here", "?", "echo \"naviside\" $HOME", "exit", "exit"], &[("DRIVE_RAW", "1")]);
-    // The shell's line is coloured; navi's are drawn as typed.
-    assert!(raw.contains("ESC[33mshellside"), "{raw}");
-    assert!(raw.contains("?what is \"quoted\" here"), "{raw}");
+    // The shell's line is coloured (NSH-90: Aurora's string colour, in
+    // xterm's 256 without COLORTERM); navi's are drawn as typed, its `?` in
+    // navi's violet (NSH-91).
+    assert!(raw.contains("ESC[38;5;180mshellside"), "{raw}");
+    assert!(raw.contains("ESC[1;38;5;104m?"), "{raw}");
+    assert!(raw.contains("what is \"quoted\" here"), "{raw}");
     assert!(raw.contains("echo \"naviside\" $HOME"), "{raw}");
     assert!(!raw.contains("mquoted") && !raw.contains("mnaviside"), "{raw}");
+}
+
+// NSH-92, NSH-93
+#[test]
+fn the_theme_follows_colorterm_neosh_theme_and_no_color() {
+    let home = Home::new("theme");
+    let typed = ["echo \"shellside\"", "exit"];
+    let deep = home.run(&typed, &[("DRIVE_RAW", "1"), ("COLORTERM", "truecolor")]);
+    assert!(deep.contains("ESC[38;2;215;173;127mshellside"), "{deep}");
+    let ansi = home.run(&typed, &[("DRIVE_RAW", "1"), ("NEOSH_THEME", "ansi")]);
+    assert!(ansi.contains("ESC[33mshellside"), "{ansi}");
+    let plain = home.run(&typed, &[("DRIVE_RAW", "1"), ("NO_COLOR", "1"), ("COLORTERM", "truecolor")]);
+    assert!(!plain.contains("mshellside") && !plain.contains("38;2;"), "{plain}");
 }
 
 // NSH-56: brush could end a span inside a character and panic.

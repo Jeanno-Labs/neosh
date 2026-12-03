@@ -1,6 +1,7 @@
 //! neosh's own prompt (NSH-10, NSH-12): the directory, the git branch and a
 //! failed status.
 
+use brush_interactive::theme::{Role, Theme};
 use std::path::{Path, PathBuf};
 
 /// The PS1 neosh sets; while it is still the shell's, neosh draws the prompt itself.
@@ -53,9 +54,18 @@ pub fn shown(spec: Option<&str>) -> (Vec<&'static str>, Vec<String>) {
     (PARTS.iter().map(|(p, _)| *p).filter(|p| words.contains(p)).collect(), unknown)
 }
 
-/// NSH-76: each part's colour unless `NEOSH_PROMPT_COLORS` says otherwise.
-pub const DEFAULT_COLORS: &[(&str, &str)] =
-    &[("user", "green"), ("host", "green"), ("dir", "bold,blue"), ("folder", "bold,blue"), ("branch", "magenta"), ("took", "yellow"), ("status", "red"), ("time", "dim")];
+/// NSH-76, NSH-90: each part's colour in the theme, unless `NEOSH_PROMPT_COLORS`
+/// says otherwise.
+pub const ROLES: &[(&str, Role)] = &[
+    ("user", Role::User),
+    ("host", Role::User),
+    ("dir", Role::Dir),
+    ("folder", Role::Dir),
+    ("branch", Role::Branch),
+    ("took", Role::Took),
+    ("status", Role::Status),
+    ("time", Role::Time),
+];
 
 /// NSH-76: the SGR code of a colour or style: a name (`red`, `bright-red`),
 /// a number up to 255, `#rrggbb`, or `bold`, `dim`, `italic`, `underline`.
@@ -91,13 +101,18 @@ pub fn color_code(color: &str, fg: bool) -> Result<String, ()> {
     Err(())
 }
 
-/// NSH-76: the colour of each part, `NEOSH_PROMPT_COLORS` over the default
-/// ones (`none` alone: no colours); and the words in it that are not right.
-pub fn colors(spec: Option<&str>) -> (Vec<(&'static str, String)>, Vec<String>) {
-    let mut out: Vec<(&'static str, String)> = DEFAULT_COLORS
-        .iter()
-        .map(|(p, c)| (*p, c.split(',').filter_map(|s| color_code(s, true).ok()).collect::<Vec<_>>().join(";")))
-        .collect();
+/// NSH-76: the colour of each part, `NEOSH_PROMPT_COLORS` over the theme's
+/// (`none` alone: no colours); and the words in it that are not right. A
+/// `#rrggbb` is drawn at the theme's depth (NSH-92).
+pub fn colors(spec: Option<&str>, theme: Theme) -> (Vec<(&'static str, String)>, Vec<String>) {
+    let mut out: Vec<(&'static str, String)> = ROLES.iter().map(|(p, r)| (*p, theme.paint(*r).sgr())).collect();
+    let code = |s: &str| match (theme, s.strip_prefix('#').filter(|h| h.len() == 6).and_then(|h| u32::from_str_radix(h, 16).ok())) {
+        (Theme::Aurora { true_color: false }, Some(n)) => {
+            let [_, r, g, b] = n.to_be_bytes();
+            Ok(format!("38;5;{}", brush_interactive::theme::Rgb(r, g, b).xterm256()))
+        }
+        _ => color_code(s, true),
+    };
     let mut wrong = Vec::new();
     let spec = spec.unwrap_or("").trim();
     if spec == "none" {
@@ -109,7 +124,7 @@ pub fn colors(spec: Option<&str>) -> (Vec<(&'static str, String)>, Vec<String>) 
             continue;
         };
         let codes: Result<Vec<String>, ()> =
-            if styles == "none" { Ok(Vec::new()) } else { styles.split(',').map(|s| color_code(s, true)).collect() };
+            if styles == "none" { Ok(Vec::new()) } else { styles.split(',').map(code).collect() };
         match (out.iter_mut().find(|(p, _)| *p == part), codes) {
             (Some(slot), Ok(codes)) => slot.1 = codes.join(";"),
             _ => wrong.push(word.to_string()),
@@ -310,12 +325,12 @@ mod tests {
     // NSH-76
     #[test]
     fn each_part_s_colour_can_be_chosen() {
-        let (c, wrong) = colors(Some("dir=green branch=bright-yellow,bold time=#ff8800 status=none nope=red took=sparkle"));
+        let (c, wrong) = colors(Some("dir=green branch=bright-yellow,bold time=#ff8800 status=none nope=red took=sparkle"), Theme::Ansi);
         let code = |part: &str| c.iter().find(|(p, _)| *p == part).unwrap().1.clone();
         assert_eq!((code("dir"), code("branch"), code("time"), code("status")), ("32".into(), "93;1".into(), "38;2;255;136;0".into(), String::new()));
         assert_eq!(code("user"), "32", "the rest keep their default");
         assert_eq!(wrong, ["nope=red", "took=sparkle"]);
-        assert!(colors(Some("none")).0.iter().all(|(_, c)| c.is_empty()));
+        assert!(colors(Some("none"), AURORA).0.iter().all(|(_, c)| c.is_empty()));
         let dir = Path::new("/home/u/proj");
         let p = Parts { color: true, colors: &c, branch: Some("main".into()), status: 1, ..parts(dir) };
         assert_eq!(render(&p), "\x1b[32m~/proj\x1b[0m \x1b[93;1mmain\x1b[0m 1 $ ");
@@ -347,9 +362,35 @@ mod tests {
         assert_eq!(render(&parts(Path::new("/home/u"))), "~ $ ");
         let slow = Parts { took: Some(std::time::Duration::from_secs(64)), status: 1, ..parts(dir) };
         assert_eq!(render(&slow), "~/proj 1m 4s 1 $ ");
-        let colors = colors(None).0;
+        let colors = colors(None, Theme::Ansi).0;
         let red = render(&Parts { status: 2, color: true, colors: &colors, ..parts(dir) });
         assert!(red.contains("\x1b[31m2\x1b[0m"), "{red:?}");
+    }
+
+    const AURORA: Theme = Theme::Aurora { true_color: true };
+
+    // NSH-90, NSH-92, NSH-93
+    #[test]
+    fn the_prompt_is_aurora_unless_told_otherwise() {
+        let code = |theme: Theme, part: &str| colors(None, theme).0.into_iter().find(|(p, _)| *p == part).unwrap().1;
+        assert_eq!(code(AURORA, "user"), "38;2;116;211;154");
+        assert_eq!(code(AURORA, "dir"), "1;38;2;76;175;158");
+        assert_eq!(code(AURORA, "branch"), "38;2;92;146;204");
+        assert_eq!(code(AURORA, "took"), "38;2;211;196;117");
+        assert_eq!(code(AURORA, "status"), "38;2;211;116;133");
+        assert_eq!(code(AURORA, "time"), "38;2;91;101;120");
+        // Without 24-bit colour, the nearest of xterm's 256.
+        let deep = Theme::Aurora { true_color: false };
+        assert_eq!(code(deep, "dir"), "1;38;5;73");
+        assert_eq!(code(deep, "status"), "38;5;174");
+        // NSH-93: the terminal's own 16, as before Aurora.
+        let ansi: Vec<String> = ["user", "dir", "branch", "took", "status", "time"].iter().map(|p| code(Theme::Ansi, p)).collect();
+        assert_eq!(ansi, ["32", "1;34", "35", "33", "31", "2"]);
+        // NSH-76: NEOSH_PROMPT_COLORS still wins, a #rrggbb at the theme's depth.
+        let (c, _) = colors(Some("dir=green time=#ff8800"), deep);
+        assert_eq!(c.iter().find(|(p, _)| *p == "dir").unwrap().1, "32");
+        assert_eq!(c.iter().find(|(p, _)| *p == "time").unwrap().1, "38;5;208");
+        assert_eq!(c.iter().find(|(p, _)| *p == "branch").unwrap().1, "38;5;68");
     }
 
     // NSH-10

@@ -26,6 +26,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use brush_builtins::ShellBuilderExt as _;
+use brush_interactive::theme::{Role, Theme};
 use brush_interactive::{InputBackend, InteractivePrompt, ReadResult, ShellError, ShellRef};
 
 const USAGE: &str = "\
@@ -357,12 +358,10 @@ fn still_away<SE: brush_core::ShellExtensions>(away: Option<&away::Navi>, shell:
     }
 }
 
-/// Dim, unless `NO_COLOR` says not to.
+/// NSH-91: a note about navi, quiet with navi's marks in its colour; plain
+/// with `NO_COLOR`, or no shell to ask.
 fn dim_if<SE: brush_core::ShellExtensions>(shell: Option<&brush_core::Shell<SE>>, text: &str) -> String {
-    match shell.is_some_and(|s| s.env_str("NO_COLOR").is_none()) {
-        true => format!("\x1b[2m{text}\x1b[0m"),
-        false => text.to_string(),
-    }
+    shell.map_or_else(|| text.to_string(), |s| Theme::of_shell(s).note(text))
 }
 
 impl<IB: InputBackend> InputBackend for WithNavi<IB> {
@@ -443,8 +442,7 @@ impl<IB: InputBackend> InputBackend for WithNavi<IB> {
                 };
                 if status != 0 && status != 130 && stopped.is_none() && shown {
                     self.hinted += 1;
-                    let dim = s.env_str("NO_COLOR").is_none();
-                    eprintln!("{}", if dim { "\x1b[2m? to ask why\x1b[0m" } else { "? to ask why" });
+                    eprintln!("{}", Theme::of_shell(s).note("? to ask why"));
                 }
                 // NSH-23: a sentence typed as a command, offered to navi.
                 let ask = navi::Ask::from_setting(s.env_str("NEOSH_ASK").as_deref());
@@ -497,7 +495,7 @@ impl<IB: InputBackend> InputBackend for WithNavi<IB> {
                     user: &user,
                     host: &host,
                     clock: &clock,
-                    colors: &prompt::colors(s.env_str("NEOSH_PROMPT_COLORS").as_deref()).0,
+                    colors: &prompt::colors(s.env_str("NEOSH_PROMPT_COLORS").as_deref(), Theme::of_shell(s)).0,
                     dir: &dir,
                     home: home.as_deref(),
                     // NSH-22: asked only inside a repository.
@@ -517,6 +515,7 @@ impl<IB: InputBackend> InputBackend for WithNavi<IB> {
                 let host = s.env_str("HOSTNAME").map(|h| h.into_owned()).unwrap_or_default();
                 format!("{}{}", term::title(&prompt::tilde(&dir, home.as_deref())), term::directory(&host, &dir))
             });
+            let theme = guard.as_deref().map_or_else(Theme::of_process, Theme::of_shell);
             let again = InteractivePrompt { prompt: ours.unwrap_or(composed), alt_side_prompt: prompt.alt_side_prompt.clone(), continuation_prompt: prompt.continuation_prompt.clone() };
             let titled = guard.as_ref().is_some_and(|s| term::wanted(s.env_str("TERM").as_deref()));
             drop(guard.take());
@@ -532,9 +531,10 @@ impl<IB: InputBackend> InputBackend for WithNavi<IB> {
             }
             // NSH-54: in navi mode the prompt ends in `?`.
             let in_mode = NAVI_MODE.load(Ordering::Relaxed);
-            let again = if in_mode { InteractivePrompt { prompt: navi_prompt(&again.prompt), ..again } } else { again };
+            let again = if in_mode { InteractivePrompt { prompt: navi_prompt(&again.prompt, &theme.paint(Role::Navi).paint("?")), ..again } } else { again };
             let read = self.inner.read_line(shell, again)?;
             let mut guard = shell.try_lock().ok();
+            let theme = guard.as_deref().map_or_else(Theme::of_process, Theme::of_shell);
             let mut line = match read {
                 ReadResult::Input(line) => line,
                 // NSH-54: Esc, or ^D, leaves navi mode, and the shell stays.
@@ -740,7 +740,7 @@ impl<IB: InputBackend> InputBackend for WithNavi<IB> {
                                 let s = &saved[i];
                                 self.session = s.name.clone();
                                 let at = s.cwd.as_deref().map(|d| format!(" from {}", prompt::tilde(d, home.as_deref()))).unwrap_or_default();
-                                println!("\x1b[2m· continuing ({} message{}{at})\x1b[0m", s.messages, if s.messages == 1 { "" } else { "s" });
+                                println!("{}", theme.note(&format!("· continuing ({} message{}{at})", s.messages, if s.messages == 1 { "" } else { "s" })));
                             }
                             None => println!("Not resumed."),
                         }
@@ -749,8 +749,7 @@ impl<IB: InputBackend> InputBackend for WithNavi<IB> {
                     // NSH-54: `?` alone turns navi mode on, after asking why a failure failed.
                     if ask.is_empty() && !in_mode {
                         navi_mode(guard.as_deref_mut(), true);
-                        let color = guard.as_ref().is_some_and(|s| s.env_str("NO_COLOR").is_none());
-                        println!("{}", if color { format!("\x1b[2m{}\x1b[0m", navi::MODE_NOTE) } else { navi::MODE_NOTE.to_string() });
+                        println!("{}", theme.note(navi::MODE_NOTE));
                     }
                     // NSH-8: kept as typed, if bash would keep it (NSH-26).
                     if let Some(s) = guard.as_mut() {
@@ -785,12 +784,12 @@ impl<IB: InputBackend> InputBackend for WithNavi<IB> {
                     // NSH-34: once, when the recorder could not start.
                     if let (false, Ok(why)) = (self.told_unrecorded, std::env::var(record::FAILED)) {
                         self.told_unrecorded = true;
-                        eprintln!("\x1b[2m· output is not being kept in this terminal ({why}); navi sees only the commands\x1b[0m");
+                        eprintln!("{}", theme.note(&format!("· output is not being kept in this terminal ({why}); navi sees only the commands")));
                     }
                     // NSH-19: once, so a sentence meant as a command is not a mystery.
                     if !self.noted && !line.trim_start().starts_with('?') {
                         self.noted = true;
-                        eprintln!("{}", navi::SENTENCE_NOTE);
+                        eprintln!("{}", theme.note(navi::SENTENCE_NOTE));
                     }
                     let command = navi::command(&found, path.as_deref(), &ask, &dir, &self.session, &self.recent.describe(home.as_deref()));
                     // What navi was told about; what runs while it is away, it hears of next time.
@@ -921,15 +920,16 @@ fn navi_mode<SE: brush_core::ShellExtensions>(shell: Option<&mut brush_core::She
     let _ = tokio::task::block_in_place(|| tokio::runtime::Handle::current().block_on(bindings.lock())).bind(esc, action);
 }
 
-/// NSH-54: the prompt with its `$` (or `#`) turned to `?`, or `? ` after it.
-fn navi_prompt(prompt: &str) -> String {
+/// NSH-54: the prompt with its `$` (or `#`) turned to `?`, or `? ` after it;
+/// the `?` as given, in navi's colour (NSH-91).
+fn navi_prompt(prompt: &str, mark: &str) -> String {
     let ansi = regex::Regex::new(r"\x1b\[[0-9;]*m").unwrap();
     if let Some(at) = prompt.rfind(['$', '#']) {
         if ansi.replace_all(&prompt[at + 1..], "").trim().is_empty() {
-            return format!("{}?{}", &prompt[..at], &prompt[at + 1..]);
+            return format!("{}{mark}{}", &prompt[..at], &prompt[at + 1..]);
         }
     }
-    format!("{prompt}? ")
+    format!("{prompt}{mark} ")
 }
 
 /// NSH-53: a line for navi is complete when Enter is pressed, though a `'`
@@ -969,10 +969,13 @@ mod tests {
     // NSH-54
     #[test]
     fn navi_mode_s_prompt_ends_in_a_question_mark() {
-        assert_eq!(navi_prompt("~/proj $ "), "~/proj ? ");
-        assert_eq!(navi_prompt("\x1b[1;34m~/proj\x1b[0m 1 $\x1b[0m "), "\x1b[1;34m~/proj\x1b[0m 1 ?\x1b[0m ");
-        assert_eq!(navi_prompt("❯ "), "❯ ? ");
-        assert_eq!(navi_prompt("$HOME> "), "$HOME> ? ");
+        assert_eq!(navi_prompt("~/proj $ ", "?"), "~/proj ? ");
+        assert_eq!(navi_prompt("\x1b[1;34m~/proj\x1b[0m 1 $\x1b[0m ", "?"), "\x1b[1;34m~/proj\x1b[0m 1 ?\x1b[0m ");
+        assert_eq!(navi_prompt("❯ ", "?"), "❯ ? ");
+        assert_eq!(navi_prompt("$HOME> ", "?"), "$HOME> ? ");
+        // NSH-91: in navi's colour.
+        let mark = Theme::Aurora { true_color: true }.paint(Role::Navi).paint("?");
+        assert_eq!(navi_prompt("~/proj $ ", &mark), "~/proj \x1b[1;38;2;152;116;211m?\x1b[0m ");
     }
 
     fn argv(s: &[&str]) -> Vec<String> {

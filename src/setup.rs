@@ -2,6 +2,7 @@
 //! answers with, and the login shell, in the terminal, written to
 //! `~/.neoshrc` between markers.
 
+use brush_interactive::theme::Theme;
 use std::io::{BufRead as _, IsTerminal as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -77,7 +78,7 @@ pub fn parse(args: &[String]) -> Result<Options, String> {
             // NSH-76
             "--colors" => {
                 let words = args.next().ok_or("--colors takes part=colour words, as 'dir=green branch=yellow'")?;
-                if let Some(word) = crate::prompt::colors(Some(words)).1.first() {
+                if let Some(word) = crate::prompt::colors(Some(words), Theme::of_process()).1.first() {
                     return Err(format!("--colors: {word} is not part=colour (a colour is a name, bright-<name>, 0-255, #rrggbb, bold, dim, italic, underline or none)"));
                 }
                 options.colors = Some(words.to_string());
@@ -545,7 +546,7 @@ fn preview(show: &[&str], colors: Option<&str>, terminal: bool) -> String {
         user: &user,
         host: &hostname(),
         clock: &clock(),
-        colors: &crate::prompt::colors(colors).0,
+        colors: &crate::prompt::colors(colors, Theme::of_process()).0,
         dir: &dir,
         home: home.as_deref(),
         branch: Some(branch(&dir).unwrap_or_else(|| "main".into())),
@@ -574,7 +575,7 @@ fn pick_colors(parts: &str, start: Option<String>, terminal: bool) -> Option<Str
             "default" => colors = None,
             "none" => colors = Some("none".into()),
             _ => {
-                let (_, wrong) = crate::prompt::colors(Some(&answer));
+                let (_, wrong) = crate::prompt::colors(Some(&answer), Theme::of_process());
                 if let Some(word) = wrong.first() {
                     println!("{}", dim(&format!("· {word} is not part=colour: a colour is a name, bright-<name>, 0-255, #rrggbb, bold, dim, italic, underline or none")));
                     continue;

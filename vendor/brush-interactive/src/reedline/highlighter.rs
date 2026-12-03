@@ -1,73 +1,6 @@
+use crate::theme::{Role, Theme};
 use crate::{highlighting, refs};
-use nu_ansi_term::{Color, Style};
-
-mod styles {
-    use super::{Color, Style};
-
-    pub fn default() -> Style {
-        Style::new().fg(Color::White)
-    }
-
-    pub fn comment() -> Style {
-        Style::new().fg(Color::DarkGray)
-    }
-
-    pub fn arithmetic() -> Style {
-        Style::new().fg(Color::LightBlue)
-    }
-
-    pub fn parameter() -> Style {
-        Style::new().fg(Color::LightMagenta)
-    }
-
-    pub fn command_substitution() -> Style {
-        Style::new().fg(Color::LightBlue)
-    }
-
-    pub fn quoted() -> Style {
-        Style::new().fg(Color::Yellow)
-    }
-
-    pub fn operator() -> Style {
-        Style::new().fg(Color::White).italic()
-    }
-
-    pub fn assignment() -> Style {
-        Style::new().fg(Color::LightGray).dimmed()
-    }
-
-    pub fn hyphen_option() -> Style {
-        Style::new().fg(Color::White).italic()
-    }
-
-    pub fn function() -> Style {
-        Style::new().bold().fg(Color::Yellow)
-    }
-
-    pub fn keyword() -> Style {
-        Style::new().bold().fg(Color::LightYellow).italic()
-    }
-
-    pub fn builtin() -> Style {
-        Style::new().bold().fg(Color::Green)
-    }
-
-    pub fn alias() -> Style {
-        Style::new().bold().fg(Color::Cyan)
-    }
-
-    pub fn external_command() -> Style {
-        Style::new().bold().fg(Color::Green)
-    }
-
-    pub fn not_found_command() -> Style {
-        Style::new().bold().fg(Color::Red)
-    }
-
-    pub fn unknown_command() -> Style {
-        Style::new().bold().fg(Color::White)
-    }
-}
+use nu_ansi_term::Style;
 
 pub(crate) struct ReedlineHighlighter<SE: brush_core::ShellExtensions> {
     pub shell: refs::ShellRef<SE>,
@@ -80,10 +13,21 @@ impl<SE: brush_core::ShellExtensions + 'static> reedline::Highlighter for Reedli
             tokio::runtime::Handle::current().block_on(self.shell.lock())
         });
 
-        // neosh: a line for navi is words, not bash.
+        // neosh: the colours the shell's variables ask for now (NSH-92).
+        let theme = Theme::of_shell(&shell);
+
+        // neosh: a line for navi is words, not bash; its `?` is navi's (NSH-91).
         if super::validator::for_navi(line, &mut *shell) {
             let mut styled = reedline::StyledText::new();
-            styled.push((Style::new(), line.to_owned()));
+            let lead = line.len() - line.trim_start().len();
+            match line.get(lead..).and_then(|rest| rest.strip_prefix('?')) {
+                Some(rest) => {
+                    styled.push((Style::new(), line[..lead].to_owned()));
+                    styled.push((super::style(theme.paint(Role::Navi)), "?".to_owned()));
+                    styled.push((Style::new(), rest.to_owned()));
+                }
+                None => styled.push((Style::new(), line.to_owned())),
+            }
             return styled;
         }
 
@@ -97,7 +41,7 @@ impl<SE: brush_core::ShellExtensions + 'static> reedline::Highlighter for Reedli
             return styled;
         }
         for span in spans {
-            let style = kind_to_style(span.kind);
+            let style = super::style(theme.paint(kind_to_role(span.kind)));
             styled.push((style, span.text(line).to_owned()));
         }
 
@@ -105,23 +49,25 @@ impl<SE: brush_core::ShellExtensions + 'static> reedline::Highlighter for Reedli
     }
 }
 
-fn kind_to_style(kind: highlighting::HighlightKind) -> Style {
+/// neosh: each kind's part of the theme (NSH-90).
+const fn kind_to_role(kind: highlighting::HighlightKind) -> Role {
+    use highlighting::HighlightKind as K;
     match kind {
-        highlighting::HighlightKind::Default => styles::default(),
-        highlighting::HighlightKind::Comment => styles::comment(),
-        highlighting::HighlightKind::Arithmetic => styles::arithmetic(),
-        highlighting::HighlightKind::Parameter => styles::parameter(),
-        highlighting::HighlightKind::CommandSubstitution => styles::command_substitution(),
-        highlighting::HighlightKind::Quoted => styles::quoted(),
-        highlighting::HighlightKind::Operator => styles::operator(),
-        highlighting::HighlightKind::Assignment => styles::assignment(),
-        highlighting::HighlightKind::HyphenOption => styles::hyphen_option(),
-        highlighting::HighlightKind::Function => styles::function(),
-        highlighting::HighlightKind::Keyword => styles::keyword(),
-        highlighting::HighlightKind::Builtin => styles::builtin(),
-        highlighting::HighlightKind::Alias => styles::alias(),
-        highlighting::HighlightKind::ExternalCommand => styles::external_command(),
-        highlighting::HighlightKind::NotFoundCommand => styles::not_found_command(),
-        highlighting::HighlightKind::UnknownCommand => styles::unknown_command(),
+        K::Default => Role::Text,
+        K::Comment => Role::Comment,
+        K::Arithmetic => Role::Arithmetic,
+        K::Parameter => Role::Parameter,
+        K::CommandSubstitution => Role::Substitution,
+        K::Quoted => Role::Quoted,
+        K::Operator => Role::Operator,
+        K::Assignment => Role::Assignment,
+        K::HyphenOption => Role::Option,
+        K::Function => Role::Function,
+        K::Keyword => Role::Keyword,
+        K::Builtin => Role::Builtin,
+        K::Alias => Role::Alias,
+        K::ExternalCommand => Role::Command,
+        K::NotFoundCommand => Role::NotFound,
+        K::UnknownCommand => Role::Typing,
     }
 }

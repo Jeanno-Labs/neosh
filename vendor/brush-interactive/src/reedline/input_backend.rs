@@ -1,5 +1,6 @@
-use nu_ansi_term::Color;
 use reedline::MenuBuilder;
+
+use crate::theme::{Role, Theme};
 
 use super::{completer, edit_mode, highlighter, history, validator};
 use crate::{InputBackend, ReadResult, ShellError, input_backend::InteractivePrompt, refs};
@@ -10,6 +11,9 @@ pub struct ReedlineInputBackend {
     reedline: Option<reedline::Reedline>,
     /// neosh: told `set -o vi` before each line.
     bindings: std::sync::Arc<tokio::sync::Mutex<edit_mode::UpdatableBindings>>,
+    /// neosh: the theme the menu and hint were drawn in, and whether colour is off.
+    theme: Theme,
+    disable_color: bool,
 }
 
 const COMPLETION_MENU_NAME: &str = "completion_menu";
@@ -47,27 +51,12 @@ impl ReedlineInputBackend {
             shell: shell_ref.clone(),
         };
 
-        // Set up completion menu. Set an empty marker to avoid the
-        // line's text horizontally shifting around during/after completion.
-        // We set a max column count of 10 to ensure it's larger than the
-        // hard-coded default (4 last we checked); if there's not enough
-        // horizontal space in the terminal to fit that many columns, given
-        // the actual text to be displayed, it will get effectively dereased
-        // anyhow.
-        let completion_menu = Box::new(
-            reedline::ColumnarMenu::default()
-                .with_name(COMPLETION_MENU_NAME)
-                .with_marker("")
-                .with_columns(10)
-                .with_selected_text_style(Color::Blue.bold().reverse())
-                .with_selected_match_text_style(Color::Blue.bold().reverse()),
-        );
-
-        // Set up default history-based hinter.
-        let mut hinter = reedline::DefaultHinter::default();
-        if !options.disable_color {
-            hinter = hinter.with_style(nu_ansi_term::Style::new().italic().fg(Color::DarkGray));
-        }
+        // neosh: the menu and the hint in the theme's colours (NSH-90),
+        // made again when the theme changes (`read_line`).
+        let theme = {
+            let shell = tokio::task::block_in_place(|| tokio::runtime::Handle::current().block_on(shell_ref.lock()));
+            Theme::of_shell(&shell)
+        };
 
         // Instantiate reedline with some defaults and hand it ownership of
         // the helpers.
@@ -77,8 +66,8 @@ impl ReedlineInputBackend {
             .with_completer(Box::new(completer))
             .with_quick_completions(true)
             .with_validator(Box::new(validator))
-            .with_hinter(Box::new(hinter))
-            .with_menu(reedline::ReedlineMenu::EngineCompleter(completion_menu))
+            .with_hinter(hinter(theme, options.disable_color))
+            .with_menu(completion_menu(theme))
             .with_edit_mode(Box::new(mutable_edit_mode))
             .with_history(Box::new(history))
             // neosh: a block in vi's normal mode, a bar in insert mode.
@@ -103,6 +92,8 @@ impl ReedlineInputBackend {
         Ok(Self {
             reedline: Some(reedline),
             bindings: updatable_bindings,
+            theme,
+            disable_color: options.disable_color,
         })
     }
 }
@@ -137,10 +128,18 @@ impl InputBackend for ReedlineInputBackend {
         prompt: InteractivePrompt,
     ) -> Result<ReadResult, ShellError> {
         // neosh: vi or emacs, as `set -o` says now, and ^E's editor.
-        let (vi, editor) = match shell.try_lock() {
-            Ok(s) => (Some(s.options().vi_mode), line_editor(&s)),
-            Err(_) => (None, None),
+        let (vi, editor, theme) = match shell.try_lock() {
+            Ok(s) => (Some(s.options().vi_mode), line_editor(&s), Some(Theme::of_shell(&s))),
+            Err(_) => (None, None, None),
         };
+        // neosh: `NEOSH_THEME` or `NO_COLOR` set at the prompt counts at once (NSH-92).
+        if let Some(theme) = theme.filter(|t| *t != self.theme) {
+            self.theme = theme;
+            let disable_color = self.disable_color;
+            self.reedline = self.reedline.take().map(|r| {
+                r.clear_menus().with_menu(completion_menu(theme)).with_hinter(hinter(theme, disable_color))
+            });
+        }
         if let Some(editor) = editor {
             self.reedline = self.reedline.take().map(|r| r.with_buffer_editor(editor, line_file()));
         }
@@ -201,6 +200,29 @@ impl InputBackend for ReedlineInputBackend {
             ]);
         }
     }
+}
+
+/// The completion menu, in the theme's colours (NSH-90). Its marker is empty
+/// so the line does not shift while it is open; up to 10 columns, as many
+/// as fit.
+fn completion_menu(theme: Theme) -> reedline::ReedlineMenu {
+    let selected = super::style(theme.paint(Role::MenuSelected));
+    reedline::ReedlineMenu::EngineCompleter(Box::new(
+        reedline::ColumnarMenu::default()
+            .with_name(COMPLETION_MENU_NAME)
+            .with_marker("")
+            .with_columns(10)
+            .with_text_style(super::style(theme.paint(Role::MenuText)))
+            .with_description_text_style(super::style(theme.paint(Role::MenuDescription)))
+            .with_selected_text_style(selected)
+            .with_selected_match_text_style(selected),
+    ))
+}
+
+/// History's suggestion after the cursor, dim and italic (NSH-90).
+fn hinter(theme: Theme, disable_color: bool) -> Box<reedline::DefaultHinter> {
+    let hinter = reedline::DefaultHinter::default();
+    Box::new(if disable_color { hinter } else { hinter.with_style(super::style(theme.paint(Role::Hint))) })
 }
 
 /// neosh: the file ^E edits the line in, `.sh` so the editor highlights it.

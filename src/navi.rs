@@ -227,7 +227,7 @@ pub const WHY_FAILED: &str = "why did my last command fail, and how do I fix it?
 pub const MODE_NOTE: &str = "· navi mode: each line goes to navi, which sees what you ran and asks before changing anything. Esc to go back to the shell.";
 
 /// What the first sentence sent to navi in a session says first (NSH-19).
-pub const SENTENCE_NOTE: &str = "\x1b[2m· a sentence goes to navi (NEOSH_ASK=sentences); `command <line>` runs it instead\x1b[0m";
+pub const SENTENCE_NOTE: &str = "· a sentence goes to navi (NEOSH_ASK=sentences); `command <line>` runs it instead";
 
 /// What a line for navi says when navi is not installed (NSH-9).
 pub const NOT_INSTALLED: &str = "\

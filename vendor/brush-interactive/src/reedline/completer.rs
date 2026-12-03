@@ -1,4 +1,4 @@
-use nu_ansi_term::{Color, Style};
+use nu_ansi_term::Style;
 use std::borrow::BorrowMut;
 
 use crate::{completion, refs};
@@ -19,6 +19,8 @@ impl<SE: brush_core::ShellExtensions> ReedlineCompleter<SE> {
     async fn complete_async(&self, line: &str, pos: usize) -> Vec<reedline::Suggestion> {
         let mut shell_guard = self.shell.lock().await;
         let shell = shell_guard.borrow_mut().as_mut();
+        // neosh: directories in the theme's colour (NSH-90).
+        let directory = super::style(crate::theme::Theme::of_shell(shell).paint(crate::theme::Role::MenuDirectory));
         let completions = completion::complete_async(shell, line, pos).await;
 
         // We're done with the shell, so drop it eagerly.
@@ -32,7 +34,7 @@ impl<SE: brush_core::ShellExtensions> ReedlineCompleter<SE> {
             .candidates
             .into_iter()
             .map(|candidate| {
-                Self::to_suggestion(line, candidate, insertion_index, delete_count, &options)
+                Self::to_suggestion(line, candidate, insertion_index, delete_count, &options, directory)
             })
             .collect()
     }
@@ -47,13 +49,14 @@ impl<SE: brush_core::ShellExtensions> ReedlineCompleter<SE> {
         mut insertion_index: usize,
         mut delete_count: usize,
         options: &brush_core::completion::ProcessingOptions,
+        directory: Style,
     ) -> reedline::Suggestion {
         let mut style = Style::new();
 
         // Special handling for filename completions.
         if options.treat_as_filenames {
             if brush_core::sys::fs::ends_with_path_separator(&candidate) {
-                style = style.fg(Color::Green);
+                style = directory;
             }
 
             if insertion_index + delete_count <= line.len() {
