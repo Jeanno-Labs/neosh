@@ -60,7 +60,7 @@ hands a line to another shell. What neosh adds is below.
 
 - NSH-47: Setup gets neosh ready in the terminal, a step at a time, each one
   skippable: how the prompt looks first, the prompt being most of what a
-  shell looks like, then plugins (NSH-78), the model navi answers
+  shell looks like, then its colours (NSH-92, NSH-94), then plugins (NSH-78), the model navi answers
   with, then the login shell (NSH-80). It is offered when an interactive neosh starts with
   no `~/.neoshrc` (and no `--norc`): yes runs it, later asks again next
   time, never writes a `~/.neoshrc` holding only a comment, so it is not
@@ -71,8 +71,8 @@ hands a line to another shell. What neosh adds is below.
 - NSH-48: The model step runs `navi setup` (SET-1 to SET-29) and goes on
   when it is done. With no `navi` on `$PATH` it says navi is what answers
   `?` and how to install it, and goes on.
-- NSH-49: The look step offers starship (the default, NSH-77), neosh's
-  own look, or neosh's with the parts you pick (NSH-74).
+- NSH-49: The look step offers neosh's own look (the default, NSH-93),
+  neosh's with the parts you pick (NSH-74), or starship (NSH-77).
 - NSH-50: What setup would write is shown first and written only on yes,
   into `~/.neoshrc` between `# >>> neosh setup >>>` and
   `# <<< neosh setup <<<`, replacing what an earlier setup wrote there and
@@ -84,26 +84,27 @@ hands a line to another shell. What neosh adds is below.
   earlier setup's look out. It counts from the next neosh, or after
   `source ~/.neoshrc`; offered at start, it counts at once.
 - NSH-58: Setup says what it is for before asking (a line starting with
-  `?` asks navi; setup is how the prompt looks, plugins, the model
+  `?` asks navi; setup is how the prompt looks, its colours, plugins, the model
   that answers `?`, and the login shell) and asks once: yes goes straight to the first step,
   with no second question; leaving navi's setup with no model, navi says
   so (SET-29). Each step is
-  headed `Step N of 4` in bold, with hints dim (plain without a terminal or
+  headed `Step N of 5` in bold, with hints dim (plain without a terminal or
   with `NO_COLOR`). At the end it says neosh is ready and shows how to
   begin: `?what's in this folder`, `?` for navi mode, `neosh --setup` to
   change it.
 - NSH-51: `neosh --setup --look starship` or `--look neosh` makes the look choice
-  and skips the plugin and model steps, keeping the plugins an earlier
-  setup chose; with `--yes` it also writes without asking, so
-  it runs without a terminal.
+  and skips the colour, plugin and model steps, keeping the palette and
+  plugins an earlier setup chose; with `--yes` it also writes without
+  asking, so it runs without a terminal.
 - NSH-73: `NEOSH_PROMPT` names the parts neosh's own prompt shows, read at
   each prompt, so setting it at the prompt shows at once: `user`, `host`
   (together `user@host`), `dir` (the directory, `~` for home) or `folder`
   (only its last folder), `branch` (NSH-12, NSH-22), `took` (NSH-15),
-  `status` (a failed one), `time` (`14:05`), and `newline` (the `$` on a
-  line of its own). They show in that order, whatever order they are
-  named in; a word that is not a part is ignored. Unset, it is
-  `dir branch took status`. `$` (`#` as root) always ends the prompt.
+  `status` (a failed one), `time` (`03:02:41 PM`), and `newline` (the `❯`
+  on a line of its own). They show in the order named; those after a `|`
+  on the right (NSH-93). A word that is not a part is ignored. Unset, it
+  is `dir branch newline | status took user host time`. `❯` (`#` as root)
+  always ends the prompt.
   It is neosh's own prompt's: a `PS1` set by the rc or the environment
   replaces that prompt, and `NEOSH_PROMPT` with it.
 - NSH-74: The look step offers a choice, `my own`: the parts are
@@ -111,26 +112,26 @@ hands a line to another shell. What neosh adds is below.
   setup chose), with the prompt shown below as it would be after a
   command that failed and took 12s. Typing numbers switches those parts,
   and the list and prompt are shown again; `dir` and `folder` exclude each
-  other. Enter ends it. What is written (NSH-50) is the comment for
-  neosh's own look and `NEOSH_PROMPT='…'`, unless the parts are the
-  default ones.
+  other. Enter ends it. The parts picked go in the list's order, the
+  directory, branch and `newline` on the left and the rest on the right.
+  What is written (NSH-50) is the comment for neosh's own look and
+  `NEOSH_PROMPT='…'`, unless the parts are the default ones.
 - NSH-75: `neosh --setup --prompt '<parts>'` chooses neosh's own look with
   those parts, as `--look` does (NSH-51); a word that is not a part says
   so, naming the parts, and exits 2.
 - NSH-76: `NEOSH_PROMPT_COLORS` gives parts of neosh's own prompt their
   colour, as `part=style` words (`dir=green branch=bright-yellow,bold`):
   a style is a colour's name, `bright-<name>`, a number up to 255,
-  `#rrggbb`, `bold`, `dim`, `italic`, `underline`, several joined by `,`,
-  or `none`; `none` alone is no colours. The parts not named keep theirs
-  (user and host green, the directory bold blue, the branch magenta, the
-  time taken yellow, a status red, the time dim). `NO_COLOR` still means
-  none. After the parts, setup's `my own` asks for colours the same way,
+  `#rrggbb` (at the theme's depth, NSH-90), `bold`, `dim`, `italic`,
+  `underline`, several joined by `,`, or `none`; `none` alone is no
+  colours and no pills. The colour is the pill's (NSH-93), or the text's
+  in the `text` style. The parts not named keep the palette's.
+  `NO_COLOR` still means none. After the parts, setup's `my own` asks for colours the same way,
   showing the prompt again after each answer (a wrong word is said and
   asked again); Enter keeps them, `default` goes back to neosh's.
   `--setup --colors '<words>'` sets them without questions; a wrong word
   says so and exits 2.
-- NSH-77: The look step's first choice, and its default, is starship,
-  which draws the prompt, with themes and icons, as it does in bash: setup
+- NSH-77: The look step's third choice is starship, which draws the prompt, with themes and icons, as it does in bash: setup
   writes `command -v starship >/dev/null && eval "$(starship init bash)"`,
   so a neosh with no starship draws its own prompt. Its presets are listed by number, each
   shown as starship draws it (after a command that failed and took 12s);
@@ -398,8 +399,9 @@ hands a line to another shell. What neosh adds is below.
   then go on in that conversation, as if asked there. With none saved, it
   says so.
 - NSH-54: In navi mode every line is a question for navi, as if typed after
-  `?`, whatever it holds (a glob, a quote, a `|`), and the prompt's `$`
-  shows as `?` (or `? ` follows a prompt of one's own). Esc goes back to
+  `?`, whatever it holds (a glob, a quote, a `|`), and the prompt's `❯`
+  (or `$`, `#`) shows as `?` in navi's colour (NSH-91), also in the line
+  left once run (or `? ` follows a prompt of one's own). Esc goes back to
   the shell, keeping what was typed so far at the prompt; so do `exit` and
   ^D, which leave the shell running. An empty line asks nothing. History
   keeps each question with its `?`, so outside the mode it asks again. Esc
@@ -474,7 +476,7 @@ navi where it is; navi reads it only when the question needs it.
   reads for a question goes to the model, and which model that is is said
   (NSH-21).
 - NSH-45: After a command fails (not ^C, not ^Z), a dim line under it says
-  `? to ask why`, for the first 3 failures of a session and then no more.
+  `? to ask why` (its `?` in navi's colour, NSH-91), for the first 3 failures of a session and then no more.
   navi is never asked anything unasked. `NEOSH_HINT=always` shows it after
   every failure, `NEOSH_HINT=off` never.
 - NSH-46: In tmux each pane's neosh is recorded on its own (NSH-35); tmux
@@ -484,7 +486,7 @@ navi where it is; navi reads it only when the question needs it.
 
 ## The prompt
 
-- NSH-10: The prompt is the directory, `~` for home, and `$` (`#` as root),
+- NSH-10: The prompt is the directory, `~` for home, and `❯` (`#` as root, NSH-93),
   unless `PS1` came with the environment or `~/.neoshrc` sets one. A `PS1`
   from the environment that is zsh's (its `%` escapes, or a prompt such as
   powerlevel10k's that calls zsh functions) is not used: bash cannot show it.
@@ -493,17 +495,17 @@ navi where it is; navi reads it only when the question needs it.
   prompt that still cannot be shown is said once, in a line naming it,
   and drawn plain (`$ `); the shell runs on.
 - NSH-12: In a git repository the prompt also shows its branch, or the
-  commit's short hash when none is checked out (`~/proj main $`), read from
+  commit's short hash when none is checked out (`main`), read from
   `.git` without running git. After a command that failed, it shows the
-  status before the `$` (`~/proj main 1 $`), in red. Colour is left out
+  status on the right (`✘ 1`), in the error's colour. Colour is left out
   when `NO_COLOR` is set.
 - NSH-22: When files git tracks have changes, staged or not, a `*` follows
-  the branch (`~/proj main* $`). neosh asks git (`git status`, taking no
+  the branch (`main *`). neosh asks git (`git status`, taking no
   locks, so it never gets in the way of a git command running beside it);
   with no git on `$PATH`, or no answer within a fifth of a second, the `*`
   is left out and the prompt is not held up. Untracked files are no change.
 - NSH-15: A command that took 5 seconds or more shows how long, in the next
-  prompt before any status (`~/proj main 1m 4s 1 $`), and in what navi is
+  prompt after any status (`✘ 101 ⏱ 1m 4s`), and in what navi is
   told of it (`~/proj $ cargo build (exit 101, took 1m 4s)`).
 
 - NSH-33: zsh's hooks, as zsh and bash-preexec run them: before each prompt
@@ -513,6 +515,73 @@ navi where it is; navi reads it only when the question needs it.
   with no function is skipped. Each sees `$?` as the command left it and
   leaves it so, for the prompt, for navi (NSH-6) and for the next line; a
   `PS1` that `precmd` sets shows in that prompt.
+
+## Theme
+
+- NSH-90: neosh draws in one palette, read at each prompt: the prompt
+  (NSH-93), the line as it is typed (a command that is there in the
+  palette's ok colour, quoted text, flags, a command not found in the
+  error's), history's hint, the completion menu (its chosen candidate on
+  the palette's selection colour, directories in the directory's, the
+  descriptions dim) and what neosh says of navi (NSH-91). Nine palettes,
+  muted on a dark background (`#0d1016`), share the text (`#d7dee9`),
+  dim (`#5b6578`), string (`#d7ad7f`), flag (`#97d0dd`) and error
+  (`#d37485`) colours and the time-taken pill (`#3a4152`), and differ in
+  the directory, branch, user@host, time, ok, navi and selection colours:
+  aurora (the default), ocean, glacier, sage, desert, dusk, sakura,
+  lavender and retro. They are drawn in 24-bit colour when `COLORTERM`
+  is `truecolor` or `24bit`, else in the nearest of xterm's 256; with
+  `NO_COLOR` in none.
+- NSH-91: navi's colour, the palette's navi accent, marks what is
+  navi's: the `?` that starts a question as it is typed, navi mode's `?`
+  in the prompt (NSH-54), and in neosh's notes about navi (`? to ask
+  why`, `· navi is done with ?x: ? shows its answer`) the leading `·` and
+  each `?` that asks it, the rest dim.
+- NSH-92: `NEOSH_THEME=<name>` chooses the palette, at once when set at
+  the prompt; a name neosh does not know is aurora. `NEOSH_THEME=ansi`
+  draws with the terminal's own 16 colours instead, as neosh did before
+  its palettes. Setup's colours step lists the palettes and `ansi` by
+  number, each shown as a line of the prompt drawn in it, Enter keeping
+  an earlier setup's (else aurora); one other than aurora is written as
+  `NEOSH_THEME=<name>` (NSH-50). `neosh --setup --theme <name>` chooses
+  it without questions, keeping the rest of the block; a name that is
+  not a palette says so, naming them, and exits 2.
+- NSH-93: neosh's own prompt is two lines: on the first, the directory and
+  branch on the left, and on the right (at the terminal's edge) a failed
+  status `✘ 101`, the time taken `⏱ 12s`, `user@host` and the time
+  `03:02:41 PM`, each shown only when there is one; on the second, `❯ `,
+  in the ok colour after a success and the error's after a failure. Each
+  side is one chain of pills in the parts' colours, the text dark (the
+  directory bold; the time taken light on grey). `NEOSH_PROMPT_STYLE`
+  draws them: `round`, a Nerd Font's round caps at the chain's ends
+  (U+E0B6, U+E0B4) and arrows between (U+E0B0 on the left, U+E0B2 on the
+  right); `square`, blocks side by side with no symbols; `text`,
+  coloured text with no pills. Unset, it is `round` in Ghostty
+  (`TERM_PROGRAM=ghostty`, which draws the symbols itself) and `square`
+  elsewhere; setup writes `NEOSH_PROMPT_STYLE=round` when it knows a
+  Nerd Font is in use: Ghostty seen inside tmux, Terminal's font set to
+  one (asked when one is installed, NSH-84), or a terminal profile written
+  with one (NSH-94). When the terminal is too narrow for both sides, the
+  right drops parts rather than wrap: user@host, then the time, the time
+  taken, the status. Once a line is entered, the prompt it was typed at
+  is drawn again as its last line alone (`❯ cargo build`), with no right
+  side, as powerlevel10k's transient prompt.
+- NSH-94: After the palette, setup offers the terminal the same colours,
+  in Terminal.app, iTerm2 or Ghostty: `TERM_PROGRAM`, or inside tmux,
+  which hides it, the terminal tmux's client is (`client_termtype`),
+  else `LC_TERMINAL` or the app that started tmux (`__CFBundleIdentifier`).
+  It says what it would change and asks `[Y/n]` (`--yes` takes it):
+  Terminal gets a profile named neosh, opened from a `.terminal` file (a
+  window opens with it) and made the default and startup profile
+  (`osascript`); iTerm2 a Dynamic Profile named neosh in
+  `~/Library/Application Support/iTerm2/DynamicProfiles/neosh.json`,
+  chosen in its settings; Ghostty the theme
+  `~/.config/ghostty/themes/neosh`, with the line to add to its config
+  (`theme = neosh`). The profile has the palette's background, text,
+  cursor (navi's colour), selection and 16 colours (black, the error,
+  ok, string, time, navi, directory and text colours, then each a fifth
+  of the way to white, bright black the dim), and in Terminal and iTerm2
+  the Nerd Font when one is installed. No leaves the terminal as it is.
 
 ## The terminal
 
