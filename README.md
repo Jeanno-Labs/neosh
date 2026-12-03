@@ -27,17 +27,17 @@ would not.
 ## Install
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/Jeanno/neosh/main/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/jeanno-labs/neosh/main/install.sh | sh
 ```
 
 This puts `neosh` in `~/.local/bin`: the prebuilt one from the latest
-[release](https://github.com/Jeanno/neosh/releases) for macOS (arm64 or
+[release](https://github.com/jeanno-labs/neosh/releases) for macOS (arm64 or
 Intel) or Linux (x86_64 or arm64), its sha256 checked. With no release for
 your machine, or with `-s -- --source`, it builds neosh from source, which
 needs [Rust](https://rustup.rs) and git. From a checkout, `./install.sh`
 builds the code you have.
 
-[navi](https://github.com/Jeanno/neoai#navi-in-the-terminal), which needs
+[navi](https://github.com/jeanno-labs/neoai#navi-in-the-terminal), which needs
 Node 22 or newer, is put beside it when it isn't there yet
 (`NEOSH_INSTALL_NAVI=no` leaves it out). Run the installer again to update;
 `uninstall.sh` (same URL) removes neosh, changing your login shell back first. Then type `neosh`. At the end

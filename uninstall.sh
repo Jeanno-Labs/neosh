@@ -1,7 +1,7 @@
 #!/bin/sh
 # Takes neosh off this machine (NSH-83), the reverse of install.sh and setup:
 #
-#   curl -fsSL https://raw.githubusercontent.com/Jeanno/neosh/main/uninstall.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/jeanno-labs/neosh/main/uninstall.sh | sh
 #   ./uninstall.sh            from a checkout
 #   ./uninstall.sh --yes      yes to every question
 #

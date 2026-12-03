@@ -10,7 +10,7 @@ navi's manual, `navi setup` and `navi usage`. This manual covers the shell.
 ## Install, update, uninstall
 
 - Install with the one-line
-  `curl -fsSL https://raw.githubusercontent.com/Jeanno/neosh/main/install.sh | sh` from
+  `curl -fsSL https://raw.githubusercontent.com/jeanno-labs/neosh/main/install.sh | sh` from
   neosh's README. It downloads the prebuilt neosh for your machine (macOS arm64 or x86_64,
   Linux x86_64 or arm64) from the latest GitHub release and checks its sha256; this needs no
   Rust. A download that does not match its sha256 installs nothing.
@@ -24,7 +24,7 @@ navi's manual, `navi setup` and `navi usage`. This manual covers the shell.
 - A build from source takes a minute or two the first time.
 - Update: run the installer again.
 - Uninstall: `./uninstall.sh`, or
-  `curl -fsSL https://raw.githubusercontent.com/Jeanno/neosh/main/uninstall.sh | sh`.
+  `curl -fsSL https://raw.githubusercontent.com/jeanno-labs/neosh/main/uninstall.sh | sh`.
   If neosh is your login shell, it changes it back first (to `/bin/zsh` on macOS,
   `/bin/bash` elsewhere, or `NEOSH_SHELL_BACK`); it stops there if you say no, so no terminal
   is left without a shell. Then it removes neosh and asks whether to move your settings,

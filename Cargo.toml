@@ -4,7 +4,7 @@ version = "0.1.1"
 edition = "2024"
 description = "A bash-compatible shell with navi inside"
 license = "MIT"
-repository = "https://github.com/Jeanno/neosh"
+repository = "https://github.com/jeanno-labs/neosh"
 publish = false
 
 [dependencies]

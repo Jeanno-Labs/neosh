@@ -4,7 +4,7 @@
 # release for it, or with --source, it builds neosh from source, which needs
 # Rust (https://rustup.rs) and git.
 #
-#   curl -fsSL https://raw.githubusercontent.com/Jeanno/neosh/main/install.sh | sh
+#   curl -fsSL https://raw.githubusercontent.com/jeanno-labs/neosh/main/install.sh | sh
 #   ./install.sh               from a checkout: builds the code you have
 #
 # Run it again to update; --uninstall removes it. At the end it asks whether
@@ -16,8 +16,8 @@
 # (NEOSH_SRC). Releases are looked for at NEOSH_RELEASE_URL.
 set -eu
 
-repo_url=${NEOSH_REPO:-https://github.com/Jeanno/neosh.git}
-release_url=${NEOSH_RELEASE_URL:-https://github.com/Jeanno/neosh/releases/latest/download}
+repo_url=${NEOSH_REPO:-https://github.com/jeanno-labs/neosh.git}
+release_url=${NEOSH_RELEASE_URL:-https://github.com/jeanno-labs/neosh/releases/latest/download}
 src_dir=${NEOSH_SRC:-"$HOME/.local/share/neosh"}
 bin_dir=${NEOSH_BIN_DIR:-"$HOME/.local/bin"}
 target="$bin_dir/neosh"
@@ -147,7 +147,7 @@ case ":$PATH:" in
   *) say "" ; say "$bin_dir is not on your PATH. Add it to your shell's startup file:" ; say "  export PATH=\"$bin_dir:\$PATH\"" ;;
 esac
 # navi answers neosh's ? lines, so it comes too; NEOSH_INSTALL_NAVI=no leaves it out.
-navi_url=${NEOSH_NAVI_INSTALLER:-https://raw.githubusercontent.com/Jeanno/neoai/main/neonavi/install.sh}
+navi_url=${NEOSH_NAVI_INSTALLER:-https://raw.githubusercontent.com/jeanno-labs/neoai/main/neonavi/install.sh}
 if ! command -v navi >/dev/null 2>&1 && [ ! -x "$bin_dir/navi" ]; then
   say ""
   if [ "${NEOSH_INSTALL_NAVI:-yes}" != no ]; then
