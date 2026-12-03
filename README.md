@@ -44,7 +44,8 @@ Node 22 or newer, is put beside it when it isn't there yet
 it asks whether neosh should be your login shell (no unless you say yes).
 
 The first start offers setup (`neosh --setup` any time): how the prompt
-looks (starship by default, installed if missing),
+looks (neosh's own by default, or starship, installed if missing), its colours
+(nine palettes, and the same colours for Terminal, iTerm2 or Ghostty, asked),
 plugins such as z, the model navi answers with, then your login shell. It writes
 only between the `# >>> neosh setup >>>` markers in `~/.neoshrc`.
 
@@ -88,8 +89,11 @@ not what they hold.
 - bash's language and builtins: job control, history expansion (`!!`,
   `^old^new`), `set -o vi` (^E edits the line in `$EDITOR`), `CDPATH`, `shopt -s cdspell`; autocd on, so `..`
   and `...` (`../..`) go up as in zsh.
-- The prompt shows the directory, git branch, slow-command time and failed
-  status. Set `PS1` in `~/.neoshrc` to change it.
+- The prompt, two lines of pills: the directory and git branch on the left;
+  a failed status, slow-command time, user@host and the time on the right;
+  `❯` below. A line run keeps only `❯` and the command. Nine palettes (aurora
+  the default, `NEOSH_THEME=dusk` for another, `ansi` for the terminal's own);
+  set `PS1` in `~/.neoshrc` to use your own.
 - Plugins named in `~/.neoshrc`: `plugins=(z ~/my/plugin owner/repo)`, where `z`
   is rupa/z, installed from GitHub.
 - `precmd`/`preexec` hooks, `PROMPT_COMMAND`, `trap DEBUG` and `bind -x`

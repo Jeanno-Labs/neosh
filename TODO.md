@@ -21,6 +21,7 @@ Newest asks first. Done items move to the log at the bottom.
 - Low priority (deprioritized 2026-11-09): a Raycast release tag (neoai `raycast-v*`).
 
 ## Done
+- 2026-12-03: neosh's own look: nine muted palettes, Aurora the default (`NEOSH_THEME`, `ansi` for the terminal's 16), one theme the prompt, highlighting, completion menu and navi's `?` all read (NSH-90 to NSH-92); the prompt in two lines of joined pills, left and right, `❯` below, collapsing to `❯ command` once run, and setup's default look (NSH-93); setup's colours step, and the palette as a Terminal, iTerm2 or Ghostty profile, asked (NSH-94).
 - 2026-11-11: a starship look with icons gets its Nerd Font: installed by Homebrew, set as Terminal's font when asked; Ghostty needs none (NSH-84).
 - 2026-11-11: a login neosh (every terminal starts one) reads `~/.neoshrc` after the profile, so starship and plugins load in Terminal and Ghostty (NSH-1); `uninstall.sh` changes the login shell back first, removes neosh, and moves settings aside when asked (NSH-83).
 - 2026-11-11: neosh works as the login shell straight after install, in Terminal and Ghostty: it finds itself and navi with no startup file (NSH-81), keeps its own prompt over macOS's `/etc/bashrc` one and opens with no stray status (NSH-82), and setup and the installer ask to make it the login shell, telling macOS so apps opened again start it (NSH-80). Setup starts with the prompt (starship by default, installed if missing), then plugins (NSH-78). zsh is out of setup (its look and the PATH copy).

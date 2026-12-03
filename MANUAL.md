@@ -60,8 +60,11 @@ navi's manual, `navi setup` and `navi usage`. This manual covers the shell.
   Yes runs it, "later" asks again next time, and "never" stops asking.
 - `neosh --setup` runs it any time; run again, it changes what it set. (`neosh setup`
   without dashes runs a script named `setup`, as bash would.)
-- Step 1 of 4, the look: starship (the default), neosh's own prompt, or your own pick of
-  its parts.
+- Step 1 of 5, the look: neosh's own prompt (the default), your own pick of its parts,
+  or starship.
+  - neosh's own prompt draws round pills where the terminal has a Nerd Font's symbols:
+    Ghostty always; Terminal.app once its font is one (setup offers it when one is
+    installed). Elsewhere the pills are square; `NEOSH_PROMPT_STYLE=round` rounds them.
   - starship's looks with icons (all but plain-text-symbols, no-nerd-font and pure) need a
     Nerd Font. If none is installed, setup installs JetBrainsMono Nerd Font with Homebrew,
     and in Terminal.app offers to make it the font of your default profile. Ghostty has the
@@ -69,12 +72,23 @@ navi's manual, `navi setup` and `navi usage`. This manual covers the shell.
   - Choosing starship with none installed installs it: `brew install starship`, or with no
     Homebrew, starship's installer into `~/.local/bin`. If that fails, setup says how to
     install it and uses neosh's own prompt.
-- Step 2 of 4, plugins: offers each plugin neosh knows by name (today `z`), yes by
+- Step 2 of 5, colours: one of nine palettes (aurora, the default, ocean, glacier, sage,
+  desert, dusk, sakura, lavender, retro) or `ansi`, your terminal's own 16, each shown as a
+  prompt in its colours. Written as `NEOSH_THEME=<name>` (nothing for aurora).
+  - Then, in Terminal.app, iTerm2 or Ghostty (also inside tmux), setup offers the same
+    colours for the terminal itself, saying first what it changes, and asks `[Y/n]`:
+    Terminal gets a profile named neosh (a window opens with it) and it becomes the
+    default for new windows; iTerm2 gets a profile named neosh in
+    `~/Library/Application Support/iTerm2/DynamicProfiles/neosh.json` (choose it in
+    Settings › Profiles); Ghostty gets the theme `~/.config/ghostty/themes/neosh`, used
+    once you add `theme = neosh` to its config. A Nerd Font installed is set in the
+    Terminal and iTerm2 profiles too.
+- Step 3 of 5, plugins: offers each plugin neosh knows by name (today `z`), yes by
   default, written as `plugins=(z)`. If your `~/.neoshrc` names plugins itself, outside
   the markers, setup leaves them alone.
-- Step 3 of 4, the model: runs `navi setup` to choose the model that answers `?`. With no
+- Step 4 of 5, the model: runs `navi setup` to choose the model that answers `?`. With no
   `navi` on `$PATH`, it says how to install navi and goes on.
-- Step 4 of 4, your login shell: whether terminals should start neosh. No unless you say
+- Step 5 of 5, your login shell: whether terminals should start neosh. No unless you say
   yes; if neosh already is your login shell, it says so and asks nothing.
 - What setup would write is shown first and written only on yes.
 - It writes only between `# >>> neosh setup >>>` and `# <<< neosh setup <<<` in
@@ -85,6 +99,7 @@ navi's manual, `navi setup` and `navi usage`. This manual covers the shell.
   `neosh --setup --look neosh --yes` (or `--look starship`) makes the look
   choice, skips the plugin and model steps (keeping plugins an earlier setup chose), and
   writes without asking. `--plugins 'z'` (or `''` for none) chooses the plugins.
+  `neosh --setup --theme dusk --yes` changes only the palette.
 
 ## Asking navi
 
@@ -107,7 +122,7 @@ navi's manual, `navi setup` and `navi usage`. This manual covers the shell.
 - `?` alone turns on navi mode. If the last command failed, it first asks navi why, and how
   to fix it.
 - In navi mode every line is a question for navi, whatever it holds (a glob, a quote, a `|`).
-  The prompt's `$` shows as `?`. An empty line asks nothing.
+  The prompt's `❯` shows as `?`, in navi's colour. An empty line asks nothing.
 - Leave navi mode with Esc (what you typed so far stays at the prompt), `exit` or ^D. These
   leave the mode, not the shell. With `set -o vi`, the first Esc goes to normal mode and a
   second one leaves.
@@ -216,26 +231,33 @@ prompt clears once navi has answered.
 
 ## The prompt
 
-- Default: the directory (`~` for home) and `$` (`#` as root).
-- In a git repository it shows the branch (or short commit hash): `~/proj main $`. A `*`
-  follows when tracked files have changes: `~/proj main* $`. Untracked files don't count.
-- After a failed command, the status shows before `$` in red: `~/proj main 1 $`.
-- A command that took 5 seconds or more shows its time: `~/proj main 1m 4s $`.
-- `NO_COLOR` turns colour off.
-- Pick what neosh's prompt shows with `neosh --setup` (choice 3, "my own"): your
-  user and host, the whole directory or its last folder, the git branch, how long a
-  slow command took, a failed status, the time, and `$` on its own line. You see the
-  prompt change as you pick. It is saved as one line in `~/.neoshrc`, which you can
-  also write yourself, or set at the prompt to try:
+- Default, two lines: on the left the directory (`~` for home) and, in a git repository,
+  the branch (or short commit hash), with ` *` when tracked files have changes (untracked
+  files don't count); on the right a failed status (`✘ 101`), how long a command took when
+  it took 5 seconds or more (`⏱ 12s`), `user@host` and the time (`03:02:41 PM`). Below,
+  `❯ ` (`#` as root): green after a success, red after a failure, in your palette.
+- Each side is a chain of pills. With a Nerd Font (Ghostty, or `NEOSH_PROMPT_STYLE=round`)
+  they have round ends and arrows between; without one they are square blocks
+  (`NEOSH_PROMPT_STYLE=square`); `NEOSH_PROMPT_STYLE=text` draws coloured text instead.
+- When the terminal is too narrow, the right side drops parts rather than wrap:
+  `user@host` first, then the time, the time taken, and the status last.
+- Once you press Enter, the line keeps only `❯ ` and your command, so scrollback stays
+  short (as powerlevel10k's transient prompt).
+- `NO_COLOR` turns colour off; the pills become plain text.
+- Pick what neosh's prompt shows with `neosh --setup` (choice 2, "my own"): the whole
+  directory or its last folder, the git branch, a failed status, how long a slow command
+  took, your user and host, the time, and `❯` on its own line. You see the prompt change
+  as you pick. It is saved as one line in `~/.neoshrc`, which you can also write yourself,
+  or set at the prompt to try. Parts after `|` go on the right, in the order named:
 
-      NEOSH_PROMPT='user host folder branch time'
+      NEOSH_PROMPT='folder branch newline | status took time'
 
   Colours come next, typed as `part=colour` (`dir=green branch=bright-yellow,bold
-  time=#888888`), shown as you type; `none` for none. They are saved as
-  `NEOSH_PROMPT_COLORS`.
+  time=#888888`), shown as you type; `none` for none. A colour is the pill's (the text's
+  with `NEOSH_PROMPT_STYLE=text`). They are saved as `NEOSH_PROMPT_COLORS`.
 
-  Or without questions: `neosh --setup --prompt 'folder branch time' --colors 'dir=green' --yes`.
-- For themes and icons, choose starship in `neosh --setup` (choice 1, the default). You pick one of
+  Or without questions: `neosh --setup --prompt 'folder branch | time' --colors 'dir=green' --yes`.
+- For starship's themes and icons, choose starship in `neosh --setup` (choice 3). You pick one of
   its presets (tokyo-night, gruvbox-rainbow, pure…), seeing each as it will look, and
   it is saved as your `~/.config/starship.toml` (the old one kept as `.bak`). Most
   presets need a Nerd Font. Without questions: `neosh --setup --preset tokyo-night --yes`.
@@ -243,6 +265,19 @@ prompt clears once navi has answered.
   exported from zsh (powerlevel10k's, say) is not used, since bash cannot show it.
 - The terminal title shows the directory while waiting and the command while running. The
   directory is reported so new tabs open there, and VS Code's terminal gets command marks.
+
+## Colours
+
+- neosh draws in one palette: the prompt's pills, the line as you type (commands that are
+  there, strings, flags, a command not found), history's hint, the completion menu, and
+  navi's `?` and notes (`? to ask why`). Nine are built in: aurora (the default), ocean,
+  glacier, sage, desert, dusk, sakura, lavender and retro. Pick one in `neosh --setup`, or
+  set it at the prompt to try: `NEOSH_THEME=dusk`.
+- `NEOSH_THEME=ansi` uses your terminal's own 16 colours instead, as neosh did before.
+- Colours are 24-bit when `COLORTERM` is `truecolor` or `24bit` (Ghostty, iTerm2, most
+  modern terminals), else the nearest of the 256 (Terminal.app). `NO_COLOR` turns them off.
+- Setup can make the terminal itself match (background, text, cursor, its 16 colours); see
+  [Setup](#setup).
 
 ## Plugins
 
