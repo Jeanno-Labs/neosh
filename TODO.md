@@ -22,6 +22,7 @@ Newest asks first. Done items move to the log at the bottom.
 - Low priority (deprioritized 2026-11-09): a Raycast release tag (neoai `raycast-v*`).
 
 ## Done
+- 2026-12-03: release v0.2.0 (pill prompt, nine palettes with Ocean the default, terminal profiles, zsh-like Tab completion).
 - 2026-12-03: neosh's own look: nine muted palettes, Ocean the default (`NEOSH_THEME`, `ansi` for the terminal's 16), one theme the prompt, highlighting, completion menu and navi's `?` all read (NSH-90 to NSH-92); the prompt in two lines of joined pills, left and right, `❯` below, collapsing to `❯ command` once run, and setup's default look (NSH-93); setup's colours step, and the palette as a Terminal, iTerm2 or Ghostty profile, asked (NSH-94).
 - 2026-12-03: Tab completes as zsh does: bash-completion loaded at start (lazily per program), carapace's candidates with descriptions in the menu, and zsh's matchers (any case, then inside the name, then letters in order, matches marked); setup installs bash-completion@2 and carapace; `NEOSH_COMPLETION=bash|off` (NSH-95 to NSH-99). About 24ms more to start; Tab 20 to 120ms.
 - 2026-11-11: a starship look with icons gets its Nerd Font: installed by Homebrew, set as Terminal's font when asked; Ghostty needs none (NSH-84).
