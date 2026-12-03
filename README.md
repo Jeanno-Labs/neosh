@@ -37,7 +37,7 @@ your machine, or with `-s -- --source`, it builds neosh from source, which
 needs [Rust](https://rustup.rs) and git. From a checkout, `./install.sh`
 builds the code you have.
 
-[navi](https://github.com/jeanno-labs/neoai#navi-in-the-terminal), which needs
+[navi](https://github.com/Jeanno-Labs/navi#navi-in-the-terminal), which needs
 Node 22 or newer, is put beside it when it isn't there yet
 (`NEOSH_INSTALL_NAVI=no` leaves it out). Run the installer again to update;
 `uninstall.sh` (same URL) removes neosh, changing your login shell back first. Then type `neosh`. At the end

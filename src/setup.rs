@@ -10,7 +10,7 @@ pub const BEGIN: &str = "# >>> neosh setup >>>";
 pub const END: &str = "# <<< neosh setup <<<";
 /// What "never" leaves in `~/.neoshrc`, so neosh does not offer again.
 const NEVER: &str = "# neosh: setup declined; run `neosh --setup` any time.\n";
-const INSTALL_NAVI: &str = "curl -fsSL https://raw.githubusercontent.com/jeanno-labs/neoai/main/neonavi/install.sh | sh";
+const INSTALL_NAVI: &str = "curl -fsSL https://raw.githubusercontent.com/Jeanno-Labs/navi/main/neonavi/install.sh | sh";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Look {

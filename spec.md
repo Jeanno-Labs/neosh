@@ -7,7 +7,7 @@ it: a line starting with `?` goes to navi, which knows what you have just
 been running.
 
 neosh is written in Rust, one binary. navi, and the specs its ids name
-(`CLI-40`, `MOD-28`), are in [neoai](https://github.com/jeanno-labs/neoai). Its interpreter is
+(`CLI-40`, `MOD-28`), are in [navi](https://github.com/Jeanno-Labs/navi) (formerly neoai). Its interpreter is
 [brush](https://github.com/reubeno/brush)'s (`brush-core`, MIT), a
 bash-compatible shell checked against bash by its own tests; neosh never
 hands a line to another shell. What neosh adds is below.
