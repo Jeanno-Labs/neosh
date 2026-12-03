@@ -575,6 +575,45 @@ navi where it is; navi reads it only when the question needs it.
   `alias` and `type` show it as an alias. (Fixed in brush, in neosh's fork;
   brush split an alias's text at spaces.)
 
+## Completion
+
+- NSH-95: An interactive neosh loads bash-completion (v2) once the rc and
+  plugins have run, when it is installed: Homebrew's
+  (`$HOMEBREW_PREFIX`, `/opt/homebrew`, `/usr/local`, Linuxbrew) or the
+  system's (`/usr/share/bash-completion`). It is not loaded twice (an rc
+  that sourced it keeps its own). The files programs install in
+  `<prefix>/etc/bash_completion.d` and `/etc/bash_completion.d` load at
+  the first Tab on the command they are named for, the others at start,
+  so starting stays quick; Apple's git completion (Command Line Tools,
+  Xcode) loads at the first Tab on `git` when nothing else completes it.
+  A `complete` the rc or a plugin made is kept. Setup installs
+  bash-completion@2 by Homebrew when it is missing, without asking, as it
+  installs starship (NSH-85).
+- NSH-96: For a command carapace knows (`carapace --list`), Tab asks
+  carapace first (`carapace <cmd> export …`): for the word's folder, flag
+  (`-`, `--`) or part after `=`, `:`, `,` or `@`, so NSH-98 can match
+  inside it, then for the word itself. When carapace gives nothing that
+  matches, or is not installed, or the word is quoted or after a
+  redirect, Tab completes as bash would (bash-completion's or the rc's
+  `complete`, else files). Setup installs carapace by Homebrew when it is
+  missing, without asking, as NSH-95.
+- NSH-97: The menu shows what each of carapace's candidates is beside it
+  (a subcommand's or flag's description, a branch's last commit), dim,
+  in one column, as zsh's menu does.
+- NSH-98: Tab matches as zsh's `matcher-list` does: a word in lower case
+  matches in any case (`cd dow` finds `Downloads`), a word with a capital
+  only as typed. When nothing starts with the word, a candidate with the
+  word inside its name, then with its letters in order (`cd dl` finds
+  `Downloads`), is offered; the best first: those where the letters sit
+  closest. This holds for files and folders (in the word's folder),
+  commands, flags (`ls --colr` finds `--color`), and bash-completion's and
+  carapace's candidates. The characters matched are marked in the menu.
+  A word written from `~/` stays so.
+- NSH-99: `NEOSH_COMPLETION` in the environment or the rc: `bash` leaves
+  carapace out (NSH-96, NSH-97), `off` bash-completion too (NSH-95); NSH-98
+  holds either way. carapace is given up after half a second, so Tab
+  never waits longer for it.
+
 ## Open
 
 - Asking in one terminal about another (a dev server in another tab), and
@@ -589,3 +628,9 @@ navi where it is; navi reads it only when the question needs it.
   terminal closes, where bash sends them a hangup; a job started with `&`
   is said as `[1]+ <pid unknown>` and, brought back with `fg`, ^C does not
   stop it; `bg` does not say the job it resumed. These are brush's to fix.
+- Where brush's completion is not bash's (NSH-95): `complete -A hostname`
+  gives this host's name only, not `/etc/hosts`'s; `-A helptopic` gives
+  builtins only; `-o bashdefault` does nothing; `compgen -c` and `-A
+  function` give every function whatever the word (neosh keeps those
+  starting with it); file completion writes `~` out as the home folder
+  (neosh writes it back). These are brush's to fix.

@@ -88,6 +88,9 @@ not what they hold.
 - bash's language and builtins: job control, history expansion (`!!`,
   `^old^new`), `set -o vi` (^E edits the line in `$EDITOR`), `CDPATH`, `shopt -s cdspell`; autocd on, so `..`
   and `...` (`../..`) go up as in zsh.
+- Tab completes as zsh does: commands' arguments with descriptions
+  (carapace, bash-completion), any case, and inside names (`cd dl` finds
+  `Downloads`).
 - The prompt shows the directory, git branch, slow-command time and failed
   status. Set `PS1` in `~/.neoshrc` to change it.
 - Plugins named in `~/.neoshrc`: `plugins=(z ~/my/plugin owner/repo)`, where `z`

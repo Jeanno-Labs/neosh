@@ -13,6 +13,7 @@ Newest asks first. Done items move to the log at the bottom.
   - background jobs survive the terminal closing; `fg` leaves a job that ended in the foreground in the job list (worked around, NSH-63);
   - `command -v a b` names only the first;
   - `select` does not parse; `globstar`'s `**/x` names paths that are not there; `coproc` can stop neosh.
+  - completion: `compgen -c` and `-A function` give every function whatever the word (filtered in vendor/brush-interactive); file completion writes `~` out (written back there); `-A hostname` gives this host only; `-A helptopic` builtins only; `-o bashdefault` does nothing (NSH-95).
 - Where the "? to ask why" hint sits.
 
 ## Waiting on the owner
@@ -21,6 +22,7 @@ Newest asks first. Done items move to the log at the bottom.
 - Low priority (deprioritized 2026-11-09): a Raycast release tag (neoai `raycast-v*`).
 
 ## Done
+- 2026-12-03: Tab completes as zsh does: bash-completion loaded at start (lazily per program), carapace's candidates with descriptions in the menu, and zsh's matchers (any case, then inside the name, then letters in order, matches marked); setup installs bash-completion@2 and carapace; `NEOSH_COMPLETION=bash|off` (NSH-95 to NSH-99). About 24ms more to start; Tab 20 to 120ms.
 - 2026-11-11: a starship look with icons gets its Nerd Font: installed by Homebrew, set as Terminal's font when asked; Ghostty needs none (NSH-84).
 - 2026-11-11: a login neosh (every terminal starts one) reads `~/.neoshrc` after the profile, so starship and plugins load in Terminal and Ghostty (NSH-1); `uninstall.sh` changes the login shell back first, removes neosh, and moves settings aside when asked (NSH-83).
 - 2026-11-11: neosh works as the login shell straight after install, in Terminal and Ghostty: it finds itself and navi with no startup file (NSH-81), keeps its own prompt over macOS's `/etc/bashrc` one and opens with no stray status (NSH-82), and setup and the installer ask to make it the login shell, telling macOS so apps opened again start it (NSH-80). Setup starts with the prompt (starship by default, installed if missing), then plugins (NSH-78). zsh is out of setup (its look and the PATH copy).
