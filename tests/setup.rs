@@ -134,7 +134,7 @@ fn starship_and_a_preset_are_written_the_config_before_kept() {
     // Without starship, it says how to install it.
     let none = home.neosh(&["--setup", "--look", "starship", "--yes"]);
     assert_eq!(none.status.code(), Some(1));
-    assert!(String::from_utf8_lossy(&none.stdout).contains("brew install starship"), "{none:?}");
+    assert!(String::from_utf8_lossy(&none.stdout).contains("install.sh | sh -s -- --deps starship"), "{none:?}");
 }
 
 // NSH-78
@@ -145,7 +145,7 @@ fn plugins_are_chosen_without_questions_and_kept_when_not_asked() {
     assert!(out.status.success(), "{out:?}");
     assert!(home.rc().contains("plugins=(z)"), "{}", home.rc());
     // NSH-110: no starship is said, and how to install it.
-    assert!(String::from_utf8_lossy(&out.stdout).contains("until it is, the prompt is a line of text: brew install starship"), "{out:?}");
+    assert!(String::from_utf8_lossy(&out.stdout).contains("until it is, the prompt is a line of text; neosh --setup installs it."), "{out:?}");
     // Not asked: an earlier setup's plugins stay.
     assert!(home.neosh(&["--setup", "--look", "neosh", "--theme", "dusk", "--yes"]).status.success());
     assert!(home.rc().contains("plugins=(z)") && home.rc().contains("NEOSH_THEME=dusk"), "{}", home.rc());

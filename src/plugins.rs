@@ -189,26 +189,36 @@ pub async fn load(shell: &mut brush_core::Shell<SE>) {
     }
 }
 
-/// NSH-113: the program a plugin is, installed with Homebrew when it is
-/// not on the shell's `PATH`; none, said, when it cannot be.
+/// NSH-113, NSH-130: the program a plugin is, installed by neosh's
+/// installer when it is not on the shell's `PATH` or is too old; none,
+/// said, when it cannot be.
 fn program(shell: &brush_core::Shell<SE>, name: &str) -> Option<PathBuf> {
-    if let Some(bin) = shell.find_first_executable_in_path(name) {
-        return Some(bin);
+    let found = shell.find_first_executable_in_path(name);
+    let bin = crate::setup::bin_dir();
+    let beside = || bin.as_ref().map(|b| b.join(name)).filter(|p| p.is_file() && new_enough(name, p));
+    if let Some(found) = found.filter(|p| new_enough(name, p)).or_else(beside) {
+        return Some(found);
     }
-    let path = shell.env_str("PATH").map(|p| p.into_owned()).unwrap_or_default();
-    let Some(brew) = crate::setup::native_brew(cfg!(all(target_os = "macos", target_arch = "aarch64")), std::env::split_paths(&path).map(|d| d.join("brew")).filter(|p| p.is_file())) else {
-        say(&format!("plugin {name}: {name} is not installed; install it (brew install {name}) and open a new neosh"));
-        return None;
-    };
-    say(&format!("installing plugin {name} with Homebrew…"));
-    let beside = brew.parent().map(|d| d.join(name)).filter(|p| p.is_file());
-    match crate::setup::brew_install(&brew, &[name]).then(|| shell.find_first_executable_in_path(name).or(beside)).flatten() {
+    say(&format!("installing plugin {name}…"));
+    match crate::setup::deps(&[name]).then(|| beside().or_else(|| shell.find_first_executable_in_path(name).filter(|p| new_enough(name, p)))).flatten() {
         Some(bin) => Some(bin),
         None => {
-            say(&format!("plugin {name}: brew could not install {name}; starting without it"));
+            say(&format!("plugin {name}: {name} could not be installed; starting without it"));
             None
         }
     }
+}
+
+/// NSH-130: whether the program `name` at `bin` is new enough for its
+/// plugin: fzf 0.48 is the first with `--bash`.
+pub fn new_enough(name: &str, bin: &Path) -> bool {
+    if name != "fzf" {
+        return true;
+    }
+    let out = std::process::Command::new(bin).arg("--version").stdin(std::process::Stdio::null()).stderr(std::process::Stdio::null()).output();
+    let text = out.map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default();
+    let mut parts = text.split_whitespace().next().unwrap_or("").split('.').map(|n| n.parse::<u32>().unwrap_or(0));
+    (parts.next().unwrap_or(0), parts.next().unwrap_or(0)) >= (0, 48)
 }
 
 /// NSH-113: fzf's Alt-C made to work, however fzf was loaded (by

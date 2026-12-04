@@ -12,7 +12,11 @@ pub const BEGIN: &str = "# >>> neosh setup >>>";
 pub const END: &str = "# <<< neosh setup <<<";
 /// What "never" leaves in `~/.neoshrc`, so neosh does not offer again.
 const NEVER: &str = "# neosh: setup declined; run `neosh --setup` any time.\n";
-const INSTALL_NAVI: &str = "curl -fsSL https://raw.githubusercontent.com/Jeanno-Labs/navi/main/neonavi/install.sh | sh";
+/// NSH-132: neosh's installer, the one place programs are installed from;
+/// setup and plugins run its `--deps` step.
+const INSTALLER: &str = include_str!("../install.sh");
+/// How to run that step yourself.
+const DEPS: &str = "curl -fsSL https://raw.githubusercontent.com/jeanno-labs/neosh/main/install.sh | sh -s -- --deps";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Look {
@@ -160,10 +164,11 @@ pub fn run(options: &Options, rc: &Path) -> i32 {
     let picked = looks[chosen].0;
     let mut look = options.look.unwrap_or(if picked == "neosh's own" { Look::Neosh } else { Look::Starship });
     // NSH-105: starship draws every look, installed if need be; its preset, if one is wanted.
-    let starship = match find("starship").or_else(|| if steps { install_starship() } else { None }) {
+    let bin = bin_dir();
+    let starship = match find("starship").or_else(|| bin.as_ref().map(|b| b.join("starship")).filter(|p| p.is_file())).or_else(|| if steps { install_starship() } else { None }) {
         None if look == Look::Starship && !steps => {
             println!("starship draws this prompt and is not installed. Install it, then run neosh --setup again:");
-            println!("  brew install starship\n  {}", dim(&format!("or: {INSTALL_STARSHIP}")));
+            println!("  {DEPS} starship");
             return if options.yes { 1 } else { 0 };
         }
         None => {
@@ -171,7 +176,7 @@ pub fn run(options: &Options, rc: &Path) -> i32 {
                 look = Look::Neosh;
                 println!("{}", dim("· neosh's own look for now; run neosh --setup once starship is installed."));
             } else if !steps {
-                println!("{}", dim("· starship draws neosh's prompt and is not installed; until it is, the prompt is a line of text: brew install starship"));
+                println!("{}", dim("· starship draws neosh's prompt and is not installed; until it is, the prompt is a line of text; neosh --setup installs it."));
             }
             None
         }
@@ -245,9 +250,19 @@ pub fn run(options: &Options, rc: &Path) -> i32 {
         }
         Look::Starship => vec![YOURS.to_string()],
     };
-    // Installed where PATH does not look (~/.local/bin): put it there.
-    if let Some(dir) = starship.as_ref().and_then(|b| b.parent()).filter(|_| find("starship").is_none() && !theme_only) {
-        lines.insert(usize::from(look == Look::Neosh), format!("export PATH={}:\"$PATH\"", quote(&dir.display().to_string())));
+    // NSH-127: the folder setup installs into, first on PATH when PATH
+    // lacks it or finds another of its programs first; kept once written.
+    let path_line = bin.as_ref().map(|dir| format!("export PATH={}:\"$PATH\"", quote(&dir.display().to_string())));
+    let at = usize::from(look == Look::Neosh);
+    let put_path = |lines: &mut Vec<String>| match (&bin, &path_line) {
+        (Some(dir), Some(line)) if !lines.contains(line) && (needs_path(dir) || block(&before).is_some_and(|b| b.contains(&line.as_str()))) => {
+            lines.insert(at.min(lines.len()), line.clone());
+            true
+        }
+        _ => false,
+    };
+    if !theme_only {
+        put_path(&mut lines);
     }
     if let Some(names) = plugins.filter(|_| !theme_only) {
         lines = with_plugins(&lines, &names);
@@ -301,15 +316,28 @@ pub fn run(options: &Options, rc: &Path) -> i32 {
             println!("{}", dim(&format!("· Saved starship's preset {name} in {}.", tilde(path))));
         }
     }
-    // NSH-48: the model navi answers with, by navi's own setup.
+    // NSH-48: the model navi answers with, by navi's own setup; NSH-127:
+    // navi installed first when missing.
     if steps {
         head("navi, which answers ?");
-        match find("navi") {
-            // navi's setup says itself when it leaves no model answering (SET-29).
-            Some(navi) => {
-                let _ = Command::new(navi).arg("setup").status();
+        let beside = bin.as_ref().map(|b| b.join("navi")).filter(|p| p.is_file());
+        if let Some(navi) = find("navi").or(beside).or_else(install_navi) {
+            if saved && put_path(&mut lines) {
+                let now = std::fs::read_to_string(rc).unwrap_or_default();
+                if let Err(e) = std::fs::write(rc, with_block(&now, &lines)) {
+                    eprintln!("neosh: could not write {}: {e}", rc.display());
+                    return 1;
+                }
+                if let Some(dir) = &bin {
+                    println!("{}", dim(&format!("· {} goes first on PATH in {}, so navi is found.", tilde(dir), tilde(rc))));
+                }
             }
-            None => println!("navi answers ? and is not installed. Install it, then run neosh --setup again:\n  {INSTALL_NAVI}"),
+            let mut command = Command::new(navi);
+            if let Some(dir) = &bin {
+                command.env("PATH", path_first(dir));
+            }
+            // navi's setup says itself when it leaves no model answering (SET-29).
+            let _ = command.arg("setup").status();
         }
     }
     // NSH-80: neosh as the login shell, asked; no unless yes.
@@ -360,33 +388,88 @@ pub fn run(options: &Options, rc: &Path) -> i32 {
     0
 }
 
-const INSTALL_STARSHIP: &str = "curl -sS https://starship.rs/install.sh | sh";
-
-/// NSH-77: installs starship, chosen and not there: by Homebrew when there
-/// is one, else by starship's installer into `~/.local/bin`; where it is.
+/// NSH-77, NSH-132: installs starship, chosen and not there, by the
+/// installer (Homebrew's, else starship's own into the bin folder); where it is.
 fn install_starship() -> Option<PathBuf> {
     println!("\nstarship draws this prompt and is not installed; installing it…");
-    if let Some(brew) = brew() {
-        let ok = brew_install(&brew, &["starship"]);
-        let beside = brew.parent().map(|d| d.join("starship")).filter(|p| p.is_file());
-        if let Some(bin) = find("starship").or(beside).filter(|_| ok) {
-            return Some(bin);
-        }
-        println!("brew could not install starship.");
-    } else if let Some(home) = std::env::var_os("HOME").map(PathBuf::from) {
-        let dir = home.join(".local/bin");
-        let _ = std::fs::create_dir_all(&dir);
-        println!("{}", dim(&format!("· {INSTALL_STARSHIP} -s -- --yes --bin-dir {}", tilde(&dir))));
-        let script = format!("{INSTALL_STARSHIP} -s -- --yes --bin-dir \"$1\"");
-        let ok = Command::new("sh").args(["-c", &script, "sh"]).arg(&dir).status().is_ok_and(|s| s.success());
-        let bin = dir.join("starship");
-        if ok && bin.is_file() {
-            return Some(bin);
-        }
-        println!("starship's installer did not install it.");
+    deps(&["starship"]);
+    installed("starship")
+}
+
+/// NSH-127: installs navi, missing, by the installer, as install.sh does
+/// (NSH-61), with the Node 22 it needs; where navi is.
+/// `NEOSH_INSTALL_NAVI=no` only says how.
+fn install_navi() -> Option<PathBuf> {
+    if std::env::var("NEOSH_INSTALL_NAVI").is_ok_and(|v| v == "no") {
+        println!("navi answers ? and is not installed. Install it, then run neosh --setup again:\n  {DEPS} navi");
+        return None;
     }
-    println!("Install it any time:\n  brew install starship\n  {}", dim(&format!("or: {INSTALL_STARSHIP}")));
-    None
+    println!("navi answers ? and is not installed; installing it…");
+    deps(&["navi"]);
+    installed("navi")
+}
+
+/// `name` on `PATH`, or in the bin folder the installer puts it in.
+fn installed(name: &str) -> Option<PathBuf> {
+    bin_dir().map(|b| b.join(name)).filter(|p| p.is_file()).or_else(|| find(name))
+}
+
+/// NSH-132: the installer's `--deps` step for `names`, into the bin folder:
+/// its lines shown as it goes, away from the terminal (nothing it runs can
+/// ask, as sudo would); whether all were installed.
+pub(crate) fn deps(names: &[&str]) -> bool {
+    let mut command = Command::new("sh");
+    command.arg("-c").arg(INSTALLER).arg("install.sh").arg("--deps").args(names).stdin(Stdio::null());
+    if let Some(bin) = bin_dir() {
+        command.env("NEOSH_BIN_DIR", bin);
+    }
+    // SAFETY: setsid is async-signal-safe; it only leaves the terminal.
+    unsafe {
+        use std::os::unix::process::CommandExt as _;
+        command.pre_exec(|| {
+            libc::setsid();
+            Ok(())
+        });
+    }
+    command.status().is_ok_and(|s| s.success())
+}
+
+/// NSH-127: where the installer puts programs: neosh's own folder when it
+/// is a `bin` in the home folder (as `~/.local/bin`, where install.sh puts
+/// it), else `~/.local/bin`.
+pub(crate) fn bin_dir() -> Option<PathBuf> {
+    let home = std::env::var_os("HOME").map(PathBuf::from)?;
+    let real_home = home.canonicalize().unwrap_or_else(|_| home.clone());
+    let own = std::env::current_exe().ok().and_then(|e| e.canonicalize().ok()).and_then(|e| e.parent().map(PathBuf::from));
+    Some(own.filter(|d| d.starts_with(&real_home) && d.file_name().is_some_and(|n| n == "bin")).unwrap_or_else(|| home.join(".local/bin")))
+}
+
+/// NSH-130: the programs the installer may put in the bin folder.
+const TOOLS: [&str; 7] = ["navi", "node", "npm", "npx", "fzf", "carapace", "starship"];
+
+/// NSH-127, NSH-130: whether `PATH` must put `bin` first: it is not on
+/// `PATH`, or another of a program there is found first (apt's node 18 or
+/// fzf 0.38 in /usr/bin).
+fn needs_path(bin: &Path) -> bool {
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    let dirs: Vec<PathBuf> = std::env::split_paths(&path).collect();
+    let here: Vec<&str> = TOOLS.iter().copied().filter(|t| bin.join(t).is_file()).collect();
+    if !dirs.iter().any(|d| d == bin) {
+        return !here.is_empty();
+    }
+    here.iter().any(|t| dirs.iter().map(|d| d.join(t)).find(|p| p.is_file()).is_some_and(|p| p != bin.join(t)))
+}
+
+/// `PATH` with `bin` first.
+fn path_first(bin: &Path) -> std::ffi::OsString {
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    std::env::join_paths(std::iter::once(bin.to_path_buf()).chain(std::env::split_paths(&path).filter(|d| d != bin))).unwrap_or(path)
+}
+
+/// NSH-131: whether the terminal is on another computer (over SSH), or
+/// neosh runs on Linux: its font and colours are that terminal's to set.
+fn remote() -> bool {
+    cfg!(target_os = "linux") || std::env::var_os("SSH_CONNECTION").is_some()
 }
 
 /// NSH-80: the login shell the system has for this user (not `$SHELL`,
@@ -466,7 +549,6 @@ fn tell_tmux(shell: &str) -> bool {
 
 /// NSH-84: starship's looks that draw no icons from a Nerd Font.
 const PLAIN_PRESETS: [&str; 3] = ["plain-text-symbols", "no-nerd-font", "pure-preset"];
-const NERD_FONT_CASK: &str = "font-jetbrains-mono-nerd-font";
 /// The font Terminal is set to: its PostScript name, and how it is said.
 const NERD_FONT: (&str, &str) = ("JetBrainsMonoNFM-Regular", "JetBrainsMono Nerd Font Mono");
 
@@ -497,12 +579,16 @@ fn nerd_font(preset: Option<&str>) {
         println!("{}", dim("· Ghostty draws the icons itself; no font to install."));
         return;
     }
-    let home = std::env::var_os("HOME").map(PathBuf::from);
     let (postscript, said) = NERD_FONT;
+    // NSH-131: the font is the terminal's, on the computer you connect from.
+    if remote() {
+        println!("{}", dim(&format!("· This look draws icons from a Nerd Font: set one ({said}) in the terminal you connect from.")));
+        return;
+    }
+    let home = std::env::var_os("HOME").map(PathBuf::from);
     if !has_nerd_font(home.as_deref()) {
         println!("\nThis look draws icons from a Nerd Font, and none is installed; installing {said}…");
-        let installed = brew().is_some_and(|brew| brew_install(&brew, &["--cask", NERD_FONT_CASK]));
-        if !installed {
+        if !(deps(&["font"]) && has_nerd_font(home.as_deref())) {
             println!("Install a Nerd Font from https://www.nerdfonts.com and choose it in your terminal's settings,");
             println!("{}", dim("or pick plain-text-symbols or no-nerd-font: neosh --setup"));
             return;
@@ -520,35 +606,27 @@ fn nerd_font(preset: Option<&str>) {
 }
 
 /// NSH-95, NSH-96: bash-completion and carapace, which Tab completes from,
-/// installed by Homebrew when missing, without asking, as starship is.
+/// installed by the installer when missing, without asking, as starship is
+/// (NSH-132); it says how where it cannot (bash-completion needs apt's sudo).
 fn completions() {
     use crate::complete::{Mode, bash_completion, mode};
     let mode = mode(std::env::var("NEOSH_COMPLETION").ok().as_deref());
     if matches!(mode, Mode::Off) {
         return;
     }
-    let brew = brew();
-    let prefix = brew.as_deref().and_then(Path::parent).and_then(Path::parent).map(|p| p.display().to_string());
-    let beside = |name: &str| brew.as_deref().and_then(Path::parent).is_some_and(|d| d.join(name).is_file());
+    let prefix = find("brew").as_deref().and_then(Path::parent).and_then(Path::parent).map(|p| p.display().to_string());
     let mut missing = Vec::new();
     if bash_completion(prefix.as_deref()).is_none() {
-        missing.push("bash-completion@2");
+        missing.push("bash-completion");
     }
-    if matches!(mode, Mode::All) && find("carapace").is_none() && !beside("carapace") {
+    if matches!(mode, Mode::All) && installed("carapace").is_none() {
         missing.push("carapace");
     }
     if missing.is_empty() {
         return;
     }
-    let names = missing.join(" and ");
-    let Some(brew) = brew else {
-        println!("{}", dim(&format!("· Tab completes commands' arguments with {names}; install them to have it.")));
-        return;
-    };
-    println!("\nTab completes commands' arguments with {names}; installing…");
-    for name in missing {
-        brew_install(&brew, &[name]);
-    }
+    println!("\nTab completes commands' arguments with {}; installing…", missing.join(" and "));
+    deps(&missing);
 }
 
 /// NSH-78: whether `plugins` is set outside setup's block, by the rc's own line.
@@ -591,20 +669,15 @@ fn pick_plugins(earlier: Option<Vec<String>>, yes: bool) -> Vec<String> {
     taken
 }
 
-/// NSH-113: the programs among the plugins taken, installed with Homebrew
-/// when missing, as starship and carapace are; how to, with no Homebrew.
+/// NSH-113, NSH-130: the programs among the plugins taken, installed by
+/// the installer when missing or too old (fzf before 0.48 has no `--bash`).
 fn install_programs(taken: &[String]) {
     for known in crate::plugins::KNOWN.iter().filter(|k| k.program && taken.iter().any(|t| t == k.name)) {
-        if find(known.name).is_some() {
+        if installed(known.name).is_some_and(|bin| crate::plugins::new_enough(known.name, &bin)) {
             continue;
         }
-        match brew() {
-            Some(brew) => {
-                println!("{} is a program, not installed; installing it…", known.name);
-                brew_install(&brew, &[known.name]);
-            }
-            None => println!("{}", dim(&format!("· {} is not installed; install it to have it: brew install {}", known.name, known.name))),
-        }
+        println!("{} is a program, not installed (or too old); installing it…", known.name);
+        deps(&[known.name]);
     }
 }
 
@@ -715,6 +788,11 @@ fn pill_font() -> bool {
         println!("{}", dim("· Ghostty draws the pills' round ends itself."));
         return true;
     }
+    // NSH-131: the font is the terminal's, on the computer you connect from.
+    if remote() {
+        println!("{}", dim("· Square pills: round ones need a Nerd Font in the terminal you connect from, then NEOSH_PROMPT_STYLE=round."));
+        return false;
+    }
     let (postscript, said) = NERD_FONT;
     if app == "Apple_Terminal"
         && has_nerd_font(std::env::var_os("HOME").map(PathBuf::from).as_deref())
@@ -739,6 +817,11 @@ fn terminal_font(postscript: &str) -> bool {
 /// the Nerd Font `font` was made the terminal's.
 fn terminal_profile(palette: &Palette, font: Option<&str>, yes: bool) -> bool {
     use crate::profiles::{Terminal, detect};
+    // NSH-131: colours are the terminal's, on the computer you connect from.
+    if remote() {
+        println!("{}", dim(&format!("· Set {}'s colours in the terminal you connect from; neosh only writes profiles for a terminal on this computer.", palette.name)));
+        return false;
+    }
     let tmux = || {
         std::env::var_os("TMUX")?;
         let out = Command::new(find("tmux")?).args(["display-message", "-p", "#{client_termtype} #{client_termname}"]).stderr(Stdio::null()).output().ok()?;
@@ -999,45 +1082,6 @@ fn find(program: &str) -> Option<PathBuf> {
     std::env::var_os("PATH").and_then(|path| std::env::split_paths(&path).map(|d| d.join(program)).find(|p| p.is_file()))
 }
 
-/// NSH-85: the first Homebrew on PATH that is this Mac's own: on Apple
-/// silicon not an Intel one left in /usr/local, which asks for a password.
-fn brew() -> Option<PathBuf> {
-    let path = std::env::var_os("PATH")?;
-    native_brew(cfg!(all(target_os = "macos", target_arch = "aarch64")), std::env::split_paths(&path).map(|d| d.join("brew")).filter(|p| p.is_file()))
-}
-
-pub(crate) fn native_brew(apple_silicon: bool, mut on_path: impl Iterator<Item = PathBuf>) -> Option<PathBuf> {
-    on_path.find(|b| !(apple_silicon && b.starts_with("/usr/local")))
-}
-
-/// NSH-85: `brew install <args>`, said in one line; it never asks (no
-/// terminal for sudo) and its output is shown only when it fails.
-pub(crate) fn brew_install(brew: &Path, args: &[&str]) -> bool {
-    println!("{}", dim(&format!("· brew install {}", args.join(" "))));
-    let mut command = Command::new(brew);
-    command.arg("install").args(args).env("NONINTERACTIVE", "1").env("HOMEBREW_NO_ENV_HINTS", "1").stdin(Stdio::null());
-    // SAFETY: setsid is async-signal-safe; it only leaves the terminal, so sudo cannot prompt.
-    unsafe {
-        use std::os::unix::process::CommandExt as _;
-        command.pre_exec(|| {
-            libc::setsid();
-            Ok(())
-        });
-    }
-    match command.output() {
-        Ok(out) if out.status.success() => true,
-        Ok(out) => {
-            let text = format!("{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
-            let lines: Vec<&str> = text.lines().filter(|l| !l.trim().is_empty()).collect();
-            for line in &lines[lines.len().saturating_sub(6)..] {
-                println!("  {}", dim(line));
-            }
-            false
-        }
-        Err(_) => false,
-    }
-}
-
 /// NSH-84: whether the terminal is Ghostty, which draws the icons itself,
 /// also inside tmux, where TERM_PROGRAM is tmux's but Ghostty's variables stay.
 fn in_ghostty(term_program: &str, ghostty_resources: bool) -> bool {
@@ -1088,16 +1132,6 @@ mod tests {
         assert_eq!(args(&["--theme", "Dusk"]).unwrap().theme.as_deref(), Some("dusk"));
         assert_eq!(args(&["--theme", "ansi"]).unwrap().theme.as_deref(), Some("ansi"));
         assert!(args(&["--theme", "neon"]).unwrap_err().contains("neon is not a palette (ocean aurora glacier sage desert dusk sakura lavender retro ansi)"));
-    }
-
-    #[test]
-    fn setup_uses_this_macs_own_homebrew() {
-        let found = |silicon: bool, on_path: &[&str]| native_brew(silicon, on_path.iter().map(PathBuf::from));
-        let (intel, arm) = ("/usr/local/bin/brew", "/opt/homebrew/bin/brew");
-        assert_eq!(found(true, &[intel, arm]), Some(PathBuf::from(arm)));
-        assert_eq!(found(true, &[intel]), None);
-        assert_eq!(found(false, &[intel, arm]), Some(PathBuf::from(intel)));
-        assert_eq!(found(true, &[]), None);
     }
 
     #[test]

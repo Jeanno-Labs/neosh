@@ -91,9 +91,15 @@ navi's manual, `navi setup` and `navi usage`. This manual covers the shell.
     Nerd Font. If none is installed, setup installs JetBrainsMono Nerd Font with Homebrew,
     and in Terminal.app offers to make it the font of your default profile. Ghostty has the
     icons built in. Other terminals: choose the font in their settings.
-  - With no starship installed, setup installs it: `brew install starship`, or with no
-    Homebrew, starship's installer into `~/.local/bin`. If that fails, setup says how to
-    install it and uses neosh's own look, drawn as a line of text until starship is there.
+  - On Linux or over SSH, your terminal runs on the computer you connect from, so setup
+    installs no font and writes no terminal profile: set the font and colours there.
+  - With no starship installed, setup installs it: with Homebrew, or without, starship's
+    installer into `~/.local/bin`. If that fails, setup says how to try again and uses
+    neosh's own look, drawn as a line of text until starship is there.
+  - Setup installs everything through the installer (`install.sh --deps <names>`, built
+    into neosh), so it installs as the installer does. When what it installed is in a folder
+    your `PATH` lacks, or finds an older one first (apt's Node 18 in `/usr/bin`), setup's
+    block starts with `export PATH='…/.local/bin':"$PATH"`.
 - Step 2 of 5, colours: one of nine palettes (ocean, the default, aurora, glacier, sage,
   desert, dusk, sakura, lavender, retro) or `ansi`, your terminal's own 16, each shown as
   starship draws the prompt in its colours. Written as `NEOSH_THEME=<name>` (nothing for ocean).
@@ -105,16 +111,18 @@ navi's manual, `navi setup` and `navi usage`. This manual covers the shell.
     Settings › Profiles); Ghostty gets the theme `~/.config/ghostty/themes/neosh`, used
     once you add `theme = neosh` to its config. A Nerd Font installed is set in the
     Terminal and iTerm2 profiles too.
-  Setup then installs bash-completion@2 and carapace with Homebrew when missing, without
-  asking (see Tab completion).
+  Setup then installs bash-completion@2 (with Homebrew; without, it says the `sudo apt`
+  command) and carapace when missing, without asking (see Tab completion).
 - Step 3 of 5, navi: runs `navi setup`, which asks once for the model that answers `?`. With no
-  `navi` on `$PATH`, it says how to install navi and goes on.
+  `navi` installed, it installs navi first, without asking (and Node 22 when yours is missing
+  or older). `NEOSH_INSTALL_NAVI=no` only says how. If the install fails, it says why and how
+  to try again, and goes on.
 - Step 4 of 5, your login shell: whether terminals should start neosh. No unless you say
   yes; if neosh already is your login shell, it says so and asks nothing.
 - Step 5 of 5, suggested plugins: each plugin neosh knows by name (today `z` and `fzf`,
   see Plugins), yes by default, added to what setup wrote as `plugins=(z fzf)` without
   asking again (if you said no to writing, it shows the line to add). fzf taken but not
-  installed is installed with Homebrew; without Homebrew, setup says how. Run again, your earlier
+  installed (or older than 0.48) is installed. Run again, your earlier
   choice is the default. If your `~/.neoshrc` names plugins itself, outside the markers, setup
   leaves them alone.
 - What setup would write is shown after the colours step and written only on yes, so
@@ -261,7 +269,7 @@ prompt clears once navi has answered.
 
 - starship draws it. neosh runs starship itself before each prompt (you don't need
   `starship init bash`), so its right side sits at the terminal's edge, which bash can't
-  do. Install starship with `brew install starship` (setup does it for you). Without
+  do. `neosh --setup` installs starship for you. Without
   starship the prompt is one line of text: `~/proj main * ❯`, `❯` red after a failure.
 - neosh's own look, two lines: on the left the directory (`~` for home) and, in a git
   repository, the branch (or short commit hash), with ` *` when tracked files have changes
@@ -332,8 +340,9 @@ records the directories you go to in `~/.z`, and `z <words>` goes to the one tha
 the one you use most and most lately. `z neo sh` finds `~/Projects/neosh`; `z -l` lists
 them; `z -x` forgets this directory. `plugin update` brings it up to date.
 
-**fzf.** `plugins=(fzf)` loads fzf's own bash keys, installing fzf with Homebrew when it is
-missing (without Homebrew it says `brew install fzf` and starts without it):
+**fzf.** `plugins=(fzf)` loads fzf's own bash keys, installing fzf when it is missing or
+older than 0.48 (with Homebrew, or its GitHub release into `~/.local/bin`; if that fails it
+says how to try again and starts without it):
 
 - ^R searches your history; Enter puts the command on the line.
 - ^T pastes a path picked from the files below this directory.
@@ -353,7 +362,8 @@ installed, neosh sets `FZF_DEFAULT_COMMAND='rg --files'` and
   branches, `git <Tab>` subcommands, `ssh <Tab>` hosts.
 - [carapace](https://carapace.sh) completes the commands it knows (about a thousand), with
   what each candidate is shown dim beside it. bash-completion completes the rest, and
-  files when nothing else does. Setup installs both with Homebrew; neosh loads them at
+  files when nothing else does. Setup installs both (bash-completion without Homebrew needs
+  `sudo apt install bash-completion`, which it only says); neosh loads them at
   start, and a program's own completion file at the first Tab on it.
 - Matching is zsh's: lower case matches any case (`cd dow` finds `Downloads`); when
   nothing starts with the word, a name with it inside, or with its letters in order,
@@ -473,7 +483,9 @@ stays the shell's.
 **navi is taking a while and I want my prompt.** Press ^Z; `?` brings it back.
 
 **My prompt is one plain line, with no pills.** starship isn't installed (or on `$PATH`):
-`brew install starship`, then open a new neosh.
+`neosh --setup` installs it (or
+`curl -fsSL https://raw.githubusercontent.com/jeanno-labs/neosh/main/install.sh | sh -s -- --deps starship`),
+then open a new neosh.
 
 **How do I get out of navi mode?** Press Esc, or type `exit` or ^D. The shell keeps running.
 

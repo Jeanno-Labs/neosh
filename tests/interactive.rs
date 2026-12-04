@@ -46,6 +46,10 @@ impl Home {
         std::fs::write(&navi, STAND_IN).unwrap();
         use std::os::unix::fs::PermissionsExt as _;
         std::fs::set_permissions(&navi, std::fs::Permissions::from_mode(0o755)).unwrap();
+        // NSH-132: no network: the installer's downloads fail, logged.
+        let curl = home.join("bin/curl");
+        std::fs::write(&curl, "#!/bin/sh\necho \"CURL: $*\" >> \"$HOME/navi.log\"\nexit 7\n").unwrap();
+        std::fs::set_permissions(&curl, std::fs::Permissions::from_mode(0o755)).unwrap();
         // So neosh does not offer setup (NSH-47); the tests of setup take it out.
         std::fs::write(home.join(".neoshrc"), "").unwrap();
         Home(home)
@@ -782,25 +786,21 @@ fn with_nothing_written_the_plugins_step_says_the_line_to_add() {
     let screen = home.run(&["", "", "\x1b[B", "n", "", "", "", "exit"], &[]);
     assert!(screen.contains("Nothing written."), "{screen}");
     assert!(screen.contains("To load z and fzf, add this to ~/.neoshrc:\n  plugins=(z fzf)"), "{screen}");
-    // NSH-113: no fzf and no Homebrew: how to install it.
-    assert!(screen.contains("· fzf is not installed; install it to have it: brew install fzf"), "{screen}");
+    // NSH-113, NSH-132: no fzf and no Homebrew: its release, which cannot be fetched here, and how to try again.
+    assert!(screen.contains("fzf was not installed: could not find its latest release. To try again: curl -fsSL https://raw.githubusercontent.com/jeanno-labs/neosh/main/install.sh | sh -s -- --deps fzf"), "{screen}");
     assert!(!home.0.join(".neoshrc").exists());
 }
 
-// NSH-77, NSH-110: starship not installable: how to install it, and neosh's own look.
+// NSH-77, NSH-110, NSH-132: starship not installable: how to try again, and neosh's own look.
 #[test]
 fn starship_that_cannot_be_installed_leaves_neosh_s_own_look() {
     let home = Home::new("nostarship");
     std::fs::remove_file(home.0.join(".neoshrc")).unwrap();
-    // No Homebrew, and starship's installer cannot be fetched.
-    let curl = home.0.join("bin/curl");
-    std::fs::write(&curl, "#!/bin/sh\necho \"CURL: $*\" >> \"$HOME/navi.log\"\nexit 7\n").unwrap();
-    use std::os::unix::fs::PermissionsExt as _;
-    std::fs::set_permissions(&curl, std::fs::Permissions::from_mode(0o755)).unwrap();
+    // No Homebrew, and starship's installer cannot be fetched (Home's curl).
     // Set up, a preset, Ocean, no login shell, no z, no fzf.
     let screen = home.run(&["y", "2", "", "", "n", "n", "exit"], &[]);
-    assert!(home.log().contains("CURL: -sS https://starship.rs/install.sh"), "{}", home.log());
-    assert!(screen.contains("brew install starship"), "{screen}");
+    assert!(home.log().contains("CURL: -fsSL https://starship.rs/install.sh"), "{}", home.log());
+    assert!(screen.contains("starship was not installed") && screen.contains("sh -s -- --deps starship"), "{screen}");
     assert!(screen.contains("neosh's own look for now"), "{screen}");
     let rc = std::fs::read_to_string(home.0.join(".neoshrc")).unwrap();
     assert!(rc.contains("neosh's own look"), "{rc}");
@@ -830,6 +830,109 @@ fn choosing_starship_installs_it_with_brew() {
     assert!(rc.contains("NEOSH_STARSHIP=yours"), "{rc}");
     assert!(!rc.contains("plugins="), "{rc}");
     assert!(regex::Regex::new("starship-drawn> .*echo done").unwrap().is_match(&screen), "{screen}");
+}
+
+/// NSH-127: no navi, and navi's installer, at a URL of its own, served by
+/// a curl that fetches nothing else; it puts the stand-in navi in
+/// `NAVI_BIN_DIR` and says how to try it, as navi's own does. git there,
+/// and Node 22 unless `node` is false.
+fn navi_to_install(home: &Home, node: bool) -> &'static [(&'static str, &'static str)] {
+    use std::os::unix::fs::PermissionsExt as _;
+    std::fs::rename(home.0.join("bin/navi"), home.0.join("navi-stand-in")).unwrap();
+    let installer = "#!/bin/sh\necho \"NAVI INSTALLER: $NAVI_BIN_DIR\" >> \"$HOME/navi.log\"\nmkdir -p \"$NAVI_BIN_DIR\" && cp \"$HOME/navi-stand-in\" \"$NAVI_BIN_DIR/navi\"\necho 'Try it: navi -p \"what is in this folder\"'\n";
+    std::fs::write(home.0.join("navi-installer.sh"), installer).unwrap();
+    let curl = "#!/bin/sh\necho \"CURL: $*\" >> \"$HOME/navi.log\"\nout=; url=\nwhile [ $# -gt 0 ]; do case $1 in -o) out=$2; shift ;; -*) ;; *) url=$1 ;; esac; shift; done\n[ \"$url\" = https://navi.test/install.sh ] && [ -f \"$HOME/navi-installer.sh\" ] || exit 7\ncp \"$HOME/navi-installer.sh\" \"$out\"\n";
+    let mut programs = vec![("curl", curl), ("git", "#!/bin/sh\necho 'git version 2.40.0'\n")];
+    if node {
+        programs.push(("node", "#!/bin/sh\necho 22.1.0\n"));
+    }
+    for (name, body) in programs {
+        let path = home.0.join("bin").join(name);
+        std::fs::write(&path, body).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    &[("NEOSH_NAVI_INSTALLER", "https://navi.test/install.sh")]
+}
+
+// Set up, neosh's own look, Ocean, (navi's step,) no login shell, no z, no fzf.
+const TO_NAVI: [&str; 7] = ["", "", "", "", "n", "n", "exit"];
+
+// NSH-127: navi missing is installed by the installer, without asking,
+// then its setup runs; the folder it went in is put on PATH.
+#[test]
+fn setup_installs_navi_then_runs_its_setup() {
+    let home = Home::new("navinstall").starship();
+    std::fs::remove_file(home.0.join(".neoshrc")).unwrap();
+    let env = navi_to_install(&home, true);
+    let screen = home.run(&TO_NAVI, env);
+    let log = home.log();
+    let bin = home.0.join(".local/bin");
+    assert!(log.contains(&format!("NAVI INSTALLER: {}", bin.display())), "{log}");
+    assert!(screen.contains("navi answers ? and is not installed; installing it…\n· navi's installer, into ~/.local/bin\n· navi is installed."), "{screen}");
+    // navi's own hint is not shown; neosh's come at the end.
+    assert!(!screen.contains("Try it"), "{screen}");
+    assert!(log.find("NAVI INSTALLER").unwrap() < log.find("ARGS: setup").unwrap(), "{log}");
+    assert!(screen.contains("Step 4 of 5 · Your login shell"), "{screen}");
+    let rc = std::fs::read_to_string(home.0.join(".neoshrc")).unwrap();
+    assert!(rc.contains(&format!("export PATH='{}':\"$PATH\"", bin.display())), "{rc}");
+    assert!(screen.contains("· ~/.local/bin goes first on PATH in ~/.neoshrc, so navi is found."), "{screen}");
+}
+
+// NSH-127: no Node 22: Homebrew's first, then navi.
+#[test]
+fn setup_installs_node_before_navi() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let home = Home::new("navinode").starship();
+    std::fs::remove_file(home.0.join(".neoshrc")).unwrap();
+    let env = navi_to_install(&home, false);
+    let brew = "#!/bin/sh\necho \"BREW: $*\" >> \"$HOME/navi.log\"\n[ \"$*\" = 'install node' ] && printf '#!/bin/sh\\necho 22.1.0\\n' > \"$(dirname \"$0\")/node\" && chmod +x \"$(dirname \"$0\")/node\"\nexit 0\n";
+    std::fs::write(home.0.join("bin/brew"), brew).unwrap();
+    std::fs::set_permissions(home.0.join("bin/brew"), std::fs::Permissions::from_mode(0o755)).unwrap();
+    let screen = home.run(&TO_NAVI, env);
+    let log = home.log();
+    assert!(log.contains("BREW: install node") && log.find("BREW: install node") < log.find("NAVI INSTALLER"), "{log}");
+    assert!(screen.contains("· node 22.1.0 is installed.") && screen.contains("· navi is installed."), "{screen}");
+    assert!(log.contains("ARGS: setup"), "{log}");
+}
+
+// NSH-127: NEOSH_INSTALL_NAVI=no only says how.
+#[test]
+fn setup_with_navi_left_out_says_how_to_install_it() {
+    let home = Home::new("navino").starship();
+    std::fs::remove_file(home.0.join(".neoshrc")).unwrap();
+    navi_to_install(&home, true);
+    let screen = home.run(&TO_NAVI, &[("NEOSH_INSTALL_NAVI", "no"), ("NEOSH_NAVI_INSTALLER", "https://navi.test/install.sh")]);
+    assert!(screen.contains("navi answers ? and is not installed. Install it, then run neosh --setup again:\n  curl -fsSL https://raw.githubusercontent.com/jeanno-labs/neosh/main/install.sh | sh -s -- --deps navi"), "{screen}");
+    let log = home.log();
+    assert!(!log.contains("NAVI INSTALLER") && !log.contains("ARGS: setup"), "{log}");
+    assert!(screen.contains("Step 4 of 5 · Your login shell") && screen.contains("neosh is ready."), "{screen}");
+}
+
+// NSH-127: navi's installer failing is said, with how to try again; setup goes on.
+#[test]
+fn setup_goes_on_when_navi_cannot_be_installed() {
+    let home = Home::new("navifail").starship();
+    std::fs::remove_file(home.0.join(".neoshrc")).unwrap();
+    navi_to_install(&home, true);
+    std::fs::remove_file(home.0.join("navi-installer.sh")).unwrap();
+    let screen = home.run(&TO_NAVI, &[("NEOSH_NAVI_INSTALLER", "https://navi.test/install.sh")]);
+    assert!(screen.contains("· navi was not installed: could not download https://navi.test/install.sh. To try again: curl -fsSL https://raw.githubusercontent.com/jeanno-labs/neosh/main/install.sh | sh -s -- --deps navi"), "{screen}");
+    assert!(!home.log().contains("ARGS: setup"), "{}", home.log());
+    assert!(screen.contains("Step 4 of 5 · Your login shell") && screen.contains("neosh is ready."), "{screen}");
+}
+
+// NSH-131: over SSH the terminal is on another computer: its font and
+// colours are set there, not asked here.
+#[test]
+fn over_ssh_the_font_and_colours_are_the_terminal_s_you_connect_from() {
+    let home = Home::new("ssh").starship();
+    std::fs::remove_file(home.0.join(".neoshrc")).unwrap();
+    // Set up, neosh's own look, Ocean, no login shell, no z, no fzf.
+    let screen = home.run(&["", "", "", "", "n", "n", "exit"], &[("SSH_CONNECTION", "10.0.0.2 50000 10.0.0.3 22"), ("TERM_PROGRAM", "Apple_Terminal")]);
+    assert!(screen.contains("· Square pills: round ones need a Nerd Font in the terminal you connect from"), "{screen}");
+    assert!(screen.contains("· Set ocean's colours in the terminal you connect from"), "{screen}");
+    assert!(!screen.contains("Use these colours in Terminal?"), "{screen}");
+    assert!(screen.contains("neosh is ready."), "{screen}");
 }
 
 // NSH-34, NSH-36, NSH-37, NSH-39, NSH-41, NSH-42, NSH-43
@@ -1050,7 +1153,8 @@ fn a_look_with_icons_gets_its_font() {
         std::fs::remove_file(home.0.join(".neoshrc")).unwrap();
         for (name, body) in [
             ("starship", "#!/bin/sh\ncase \"$1 $2\" in 'preset --list') printf 'gruvbox-rainbow\\nplain-text-symbols\\n' ;; 'preset gruvbox-rainbow') echo 'format = \"gr\"' ;; prompt*) echo '> ' ;; esac\n"),
-            ("brew", "#!/bin/sh\necho \"BREW: $*\" >> \"$HOME/navi.log\"\n"),
+            // A cask that puts the font where macOS keeps them.
+            ("brew", "#!/bin/sh\necho \"BREW: $*\" >> \"$HOME/navi.log\"\ncase \"$*\" in *--cask*) mkdir -p \"$HOME/Library/Fonts\" && : > \"$HOME/Library/Fonts/JetBrainsMonoNerdFontMono-Regular.ttf\" ;; esac\n"),
             ("osascript", "#!/bin/sh\necho \"OSASCRIPT: $*\" >> \"$HOME/navi.log\"\n"),
             ("open", "#!/bin/sh\necho \"OPEN: $*\" >> \"$HOME/navi.log\"\n"),
         ] {
@@ -1219,6 +1323,7 @@ fn stub_fzf(dir: &Path) {
     std::fs::write(dir.join("fzf-bash.sh"), FZF_BASH).unwrap();
     let fzf = "#!/bin/sh\n\
         [ \"$1\" = --bash ] && { cat \"$(dirname \"$0\")/fzf-bash.sh\"; exit 0; }\n\
+        [ \"$1\" = --version ] && { echo '0.60.0 (stub)'; exit 0; }\n\
         echo \"FZF: $*|$FZF_DEFAULT_OPTS|$FZF_DEFAULT_COMMAND\" >> \"$HOME/fzf.log\"\n\
         case \"$FZF_DEFAULT_OPTS\" in\n\
         *scheme=history*) awk 'NR==1 { sub(/^[ \\t]+/, \"\"); printf \"1\\t%s\", $0 }' ;;\n\
@@ -1261,14 +1366,16 @@ fn fzf_s_keys_search_history_paste_a_path_and_go_to_a_folder() {
     }
 }
 
-// NSH-113: fzf missing is installed with Homebrew, or said how to install.
+// NSH-113, NSH-132: fzf missing is installed by the installer (Homebrew
+// here), or said how to try again.
 #[test]
-fn fzf_missing_is_installed_with_homebrew() {
+fn fzf_missing_is_installed_by_the_installer() {
     use std::os::unix::fs::PermissionsExt as _;
     let home = Home::new("fzfbrew");
     std::fs::write(home.0.join(".neoshrc"), "plugins=(fzf)\nFZF_DEFAULT_OPTS=mine\n").unwrap();
+    // No Homebrew, and no network for its release.
     let screen = home.run(&["exit"], &[]);
-    assert!(screen.contains("plugin fzf: fzf is not installed; install it (brew install fzf)"), "{screen}");
+    assert!(screen.contains("sh -s -- --deps fzf") && screen.contains("plugin fzf: fzf could not be installed; starting without it"), "{screen}");
     // A Homebrew that installs the stand-in beside itself.
     let cellar = home.0.join("cellar");
     std::fs::create_dir_all(&cellar).unwrap();
@@ -1278,7 +1385,7 @@ fn fzf_missing_is_installed_with_homebrew() {
     std::fs::set_permissions(home.0.join("bin/brew"), std::fs::Permissions::from_mode(0o755)).unwrap();
     let screen = home.run(&["plugin list", "echo \"[$FZF_DEFAULT_OPTS]\"", "exit"], &[]);
     assert!(home.log().contains("BREW: install fzf"), "{}", home.log());
-    assert!(screen.contains("installing plugin fzf with Homebrew"), "{screen}");
+    assert!(screen.contains("installing plugin fzf…") && screen.contains("fzf 0.60.0 is installed."), "{screen}");
     assert!(screen.contains(&format!("fzf  {}", home.0.join("bin/fzf").display())), "{screen}");
     // Set in the rc, it is kept; no rg, so no defaults.
     assert!(screen.contains("[mine]"), "{screen}");

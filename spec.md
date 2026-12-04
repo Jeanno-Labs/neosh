@@ -115,7 +115,29 @@ hands a line to another shell. What neosh adds is below.
   (NSH-51).
 - NSH-48: The model step runs `navi setup` (SET-1 to SET-29) and goes on
   when it is done. With no `navi` on `$PATH` it says navi is what answers
-  `?` and how to install it, and goes on.
+  `?` and how to install it, and goes on. (Amended by NSH-127: it installs
+  navi first.)
+- NSH-127: With no navi on `PATH` or in the install folder, the model step
+  installs it without asking (`navi answers ? and is not installed;
+  installing it…`), by the installer (NSH-132), with Node 22 first when
+  Node is missing or older, then runs `navi setup`. The install folder is
+  neosh's own when it is a `bin` in the home folder (as `~/.local/bin`),
+  else `~/.local/bin`. `NEOSH_INSTALL_NAVI=no` only says how. A failure is
+  the installer's line, why and how to try again, and setup goes on to the
+  next step.
+- NSH-131: On Linux, or over SSH (`SSH_CONNECTION`), the terminal is on
+  the computer you connect from: setup installs no Nerd Font and writes no
+  terminal profile (NSH-84, NSH-93, NSH-94); a dim line says to set the
+  font, or the colours, in the terminal you connect from.
+- NSH-132: Setup carries no install logic of its own: it runs the
+  installer neosh was built with (`install.sh --deps <names>`, NSH-128)
+  for starship, navi, a Nerd Font, bash-completion, carapace and the
+  plugins' programs, away from the terminal, showing its lines; so it
+  installs as the installer does, with Homebrew or without (NSH-130). When
+  something it installed is in a folder `PATH` lacks, or finds another of
+  first (apt's Node 18 or fzf 0.38 in `/usr/bin`), the block gets
+  `export PATH='<folder>':"$PATH"` first, kept on later runs. neosh starts
+  `navi setup` with that folder first on `PATH`.
 - NSH-49: The look step offers neosh's own look (the default, NSH-106),
   your starship config when there is one (NSH-109), or a starship preset
   (NSH-77). (Amended by NSH-111: `my own`, neosh's with the parts you
@@ -189,10 +211,10 @@ hands a line to another shell. What neosh adds is below.
   `~/.config/starship.toml`), the file there kept beside it as `.bak`,
   said before asking (NSH-50), and the block gets `NEOSH_STARSHIP=yours`
   (NSH-109). With no starship on `$PATH`, setup installs it without
-  asking, whatever the look (NSH-105): `brew install starship` when there is
-  Homebrew, else starship's installer into `~/.local/bin` (`--yes`, no
-  sudo), putting that folder on `PATH` in the block when `PATH` lacks it.
-  If that fails it says how to install starship and takes neosh's own
+  asking, whatever the look (NSH-105), by the installer (NSH-132):
+  Homebrew's when there is one, else starship's installer into
+  `~/.local/bin`, putting that folder on `PATH` in the block when `PATH`
+  lacks it. If that fails it says how to try again and takes neosh's own
   look instead. `--look starship` with no
   starship says how to install it, writes nothing and exits 1. `--setup --look starship` and
   `--preset <name>` choose it without questions; a preset starship does
@@ -214,7 +236,8 @@ hands a line to another shell. What neosh adds is below.
   given; a name neosh does not know says so, naming those it knows, and
   exits 2. (Amended by NSH-113: fzf is offered after z, yes the default;
   a program taken but not installed is installed with Homebrew, or a dim
-  line says how.)
+  line says how. Amended by NSH-132: installed by the installer, also
+  when too old.)
 - NSH-79: (Struck: copying zsh's PATH and colours; NSH-81 finds neosh and navi.)
 - NSH-80: Setup's last step, and the installer's last question, is whether
   neosh is your login shell: the system's (`dscl` on macOS, `getent`
@@ -265,8 +288,9 @@ hands a line to another shell. What neosh adds is below.
   that is said and nothing done. Elsewhere, with no Nerd Font installed
   (a font file named so in the user's or system's font folders), setup
   installs JetBrainsMono Nerd Font without asking (`brew install --cask
-  font-jetbrains-mono-nerd-font`); with no Homebrew it says where to get
-  one. In Terminal.app it then asks `Use JetBrainsMono Nerd Font Mono in
+  font-jetbrains-mono-nerd-font`, by the installer, NSH-132); with no
+  Homebrew it says where to get one. (Amended by NSH-131: not on Linux or
+  over SSH.) In Terminal.app it then asks `Use JetBrainsMono Nerd Font Mono in
   Terminal? [Y/n]` and on yes sets the font of Terminal's default profile
   (`osascript`), so new windows show the icons; in other terminals, and on
   no, it says which font to choose where.
@@ -274,7 +298,8 @@ hands a line to another shell. What neosh adds is below.
   `PATH` that is not, on Apple silicon, an Intel one left in `/usr/local`
   (which `PATH` often finds first and which asks for a password). Each install is one line (`· brew install starship`),
   never asks anything (it runs without a terminal, so sudo cannot
-  prompt), and shows Homebrew's last lines only when it fails.
+  prompt), and shows Homebrew's last lines only when it fails. (Amended
+  by NSH-132: the installer does this, and installs without Homebrew too.)
 
 ## The language
 
@@ -801,9 +826,9 @@ navi where it is; navi reads it only when the question needs it.
 - NSH-113: `fzf` in `plugins` loads fzf's own bash keys (`eval "$(fzf
   --bash)"`): ^R searches history, ^T pastes a path, Alt-C goes to a
   folder, in emacs mode and in vi's insert and normal modes (NSH-88).
-  fzf not on `PATH` is installed with Homebrew, with a line saying so;
-  with no Homebrew, or when it fails, a line says how to install it and
-  the shell starts without it. When `rg` is installed, and only for
+  fzf not on `PATH`, or older than 0.48 (no `--bash`), is installed by
+  the installer (NSH-132), with a line saying so; when that fails, a line
+  says why and how to try again, and the shell starts without it. When `rg` is installed, and only for
   those not already set, `FZF_DEFAULT_COMMAND='rg --files'` and
   `FZF_DEFAULT_OPTS='-m --height 50% --border'` are exported first.
   Alt-C, a readline macro in fzf's script, is bound to a command that
@@ -837,15 +862,16 @@ navi where it is; navi reads it only when the question needs it.
   Xcode) loads at the first Tab on `git` when nothing else completes it.
   A `complete` the rc or a plugin made is kept. Setup installs
   bash-completion@2 by Homebrew when it is missing, without asking, as it
-  installs starship (NSH-85).
+  installs starship (NSH-85); without Homebrew the installer only says
+  how (it needs sudo, NSH-130).
 - NSH-96: For a command carapace knows (`carapace --list`), Tab asks
   carapace first (`carapace <cmd> export …`): for the word's folder, flag
   (`-`, `--`) or part after `=`, `:`, `,` or `@`, so NSH-98 can match
   inside it, then for the word itself. When carapace gives nothing that
   matches, or is not installed, or the word is quoted or after a
   redirect, Tab completes as bash would (bash-completion's or the rc's
-  `complete`, else files). Setup installs carapace by Homebrew when it is
-  missing, without asking, as NSH-95.
+  `complete`, else files). Setup installs carapace by the installer when
+  it is missing, without asking, as NSH-95 (NSH-132).
 - NSH-97: The menu shows what each of carapace's candidates is beside it
   (a subcommand's or flag's description, a branch's last commit), dim,
   in one column, as zsh's menu does.
