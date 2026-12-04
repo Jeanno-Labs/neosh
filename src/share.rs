@@ -114,7 +114,10 @@ pub fn parse(text: &str) -> Vec<Item> {
 /// read in before them, so history is in the file's order and ↑ still finds
 /// this session's last line first.
 pub fn sync(history: &mut History, shared: &mut Shared, stamps: bool, read: bool) -> std::io::Result<()> {
-    let ours: Vec<Item> = history.iter().filter(|i| i.dirty).cloned().collect();
+    // Unwritten lines are the newest: read from the end.
+    let newest = brush_core::history::Query { direction: brush_core::history::Direction::Backward, ..Default::default() };
+    let mut ours: Vec<Item> = history.search(newest).map(|found| found.take_while(|i| i.dirty).cloned().collect()).unwrap_or_default();
+    ours.reverse();
     let theirs = parse(&shared.exchange(&text(&ours, stamps), read)?);
     if theirs.is_empty() {
         for item in ours {

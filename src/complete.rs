@@ -528,6 +528,23 @@ mod tests {
         assert_eq!(rank("", &s(&["a", "b"])).len(), 2);
     }
 
+    // NSH-126
+    #[test]
+    fn the_hint_is_the_one_completion_or_their_common_start() {
+        use brush_interactive::hinter::{Strategy, from_candidates, strategy};
+        assert_eq!(from_candidates("Doc", &s(&["Documents/"])), "uments/");
+        assert_eq!(from_candidates("gr", &s(&["grep ", "groups "])), "");
+        assert_eq!(from_candidates("rea", &s(&["readme.md ", "readme.txt "])), "dme.");
+        assert_eq!(from_candidates("ls", &s(&["ls "])), "", "nothing but a space");
+        assert_eq!(from_candidates("dow", &s(&["Downloads/"])), "", "only what starts as typed");
+        assert_eq!(from_candidates("a", &s(&["ab ", "Ab "])), "", "not when some do not fit");
+        assert_eq!(from_candidates("x", &[]), "");
+        assert_eq!(from_candidates("", &s(&["only/"])), "only/");
+        assert_eq!(strategy(None), Strategy::Both);
+        assert_eq!(strategy(Some("history")), Strategy::History);
+        assert_eq!(strategy(Some("off")), Strategy::Off);
+    }
+
     // NSH-124
     #[test]
     fn cd_minus_offers_the_stack_numbered() {

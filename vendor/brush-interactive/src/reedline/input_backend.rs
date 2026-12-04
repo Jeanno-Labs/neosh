@@ -2,7 +2,7 @@ use reedline::MenuBuilder;
 
 use crate::theme::{Role, Theme};
 
-use super::{completer, edit_mode, highlighter, history, validator};
+use super::{completer, edit_mode, highlighter, hinter, history, validator};
 use crate::{InputBackend, ReadResult, ShellError, input_backend::InteractivePrompt, refs};
 
 /// Represents an interactive shell capable of taking commands from standard input
@@ -66,7 +66,7 @@ impl ReedlineInputBackend {
             .with_completer(Box::new(completer))
             .with_quick_completions(true)
             .with_validator(Box::new(validator))
-            .with_hinter(hinter(theme, options.disable_color))
+            .with_hinter(hinter(shell_ref, theme, options.disable_color))
             .with_menu(completion_menu(theme))
             .with_edit_mode(Box::new(mutable_edit_mode))
             .with_history(Box::new(history))
@@ -137,7 +137,7 @@ impl InputBackend for ReedlineInputBackend {
             self.theme = theme;
             let disable_color = self.disable_color;
             self.reedline = self.reedline.take().map(|r| {
-                r.clear_menus().with_menu(completion_menu(theme)).with_hinter(hinter(theme, disable_color))
+                r.clear_menus().with_menu(completion_menu(theme)).with_hinter(hinter(shell, theme, disable_color))
             });
         }
         if let Some(editor) = editor {
@@ -228,10 +228,11 @@ fn completion_menu(theme: Theme) -> reedline::ReedlineMenu {
     ))
 }
 
-/// History's suggestion after the cursor, dim and italic (NSH-90).
-fn hinter(theme: Theme, disable_color: bool) -> Box<reedline::DefaultHinter> {
-    let hinter = reedline::DefaultHinter::default();
-    Box::new(if disable_color { hinter } else { hinter.with_style(super::style(theme.paint(Role::Hint))) })
+/// History's suggestion after the cursor, dim and italic (NSH-90), or
+/// Tab's when history has none (NSH-126).
+fn hinter<SE: brush_core::ShellExtensions>(shell: &refs::ShellRef<SE>, theme: Theme, disable_color: bool) -> Box<hinter::ReedlineHinter<SE>> {
+    let style = (!disable_color).then(|| super::style(theme.paint(Role::Hint)));
+    Box::new(hinter::ReedlineHinter::new(shell.clone(), style))
 }
 
 /// neosh: the file ^E edits the line in, `.sh` so the editor highlights it.

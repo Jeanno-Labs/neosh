@@ -759,6 +759,17 @@ navi where it is; navi reads it only when the question needs it.
   commands, flags (`ls --colr` finds `--color`), and bash-completion's and
   carapace's candidates. The characters matched are marked in the menu.
   A word written from `~/` stays so.
+- NSH-126: The dim hint after the cursor is zsh-autosuggestions' with
+  `ZSH_AUTOSUGGEST_STRATEGY=(history completion)`: the newest history line
+  starting with what is typed; when there is none, and the cursor is at
+  the line's end, what Tab would complete the last word to, when that is
+  one candidate (or a longer start they all share), from brush's own
+  completion (bash-completion's or the rc's `complete`, else files and
+  commands), never carapace. → takes it, as it takes history's. A
+  completion is asked once per line, and a command whose completion takes
+  over 25ms is not asked again in that session, so typing stays quick. A
+  line for navi gets no completion hint. `NEOSH_SUGGEST=history` hints
+  from history only, `off` not at all.
 - NSH-99: `NEOSH_COMPLETION` in the environment or the rc: `bash` leaves
   carapace out (NSH-96, NSH-97), `off` bash-completion too (NSH-95); NSH-98
   holds either way. carapace is given up after half a second, so Tab

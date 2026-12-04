@@ -583,6 +583,22 @@ fn every_cd_pushes_the_directory_left_and_cd_minus_n_goes_back() {
     assert_eq!(lines.iter().filter(|l| **l == at("a")).count(), 2, "{screen}");
 }
 
+// NSH-126
+#[test]
+fn with_no_history_to_hint_the_hint_is_what_tab_would_complete() {
+    let home = Home::new("hint");
+    std::fs::create_dir_all(home.0.join("work/Documents")).unwrap();
+    std::fs::write(home.0.join("work/Documents/report.txt"), "").unwrap();
+    // → takes the hint, as it takes history's.
+    let screen = home.run(&["@type ls Docu", "\x1b[C", "exit"], &[]);
+    assert!(screen.lines().any(|l| l.trim() == "report.txt"), "{screen}");
+    assert!(screen.contains("❯ ls Documents/"), "{screen}");
+    // Off with NEOSH_SUGGEST=history.
+    std::fs::remove_file(home.0.join(".neosh_history")).unwrap();
+    let screen = home.run(&["@type ls Docu", "\x1b[C", "exit"], &[("NEOSH_SUGGEST", "history")]);
+    assert!(screen.contains("ls: Docu: No such file or directory"), "{screen}");
+}
+
 // NSH-47
 #[test]
 fn a_first_start_offers_setup_and_never_means_never() {

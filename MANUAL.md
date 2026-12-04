@@ -333,6 +333,12 @@ them; `z -x` forgets this directory. `plugin update` brings it up to date.
 - `NEOSH_COMPLETION=bash` (in the environment or `~/.neoshrc`) leaves carapace out;
   `NEOSH_COMPLETION=off` bash-completion too. Matching stays.
 - carapace is given up after half a second, so Tab stays quick.
+- As you type, a dim hint after the cursor shows the newest history line that starts with
+  what you typed, as zsh-autosuggestions does; → takes it. With no such line, it shows
+  what Tab would complete the last word to, when there is one answer (`ls Docu` hints
+  `ments/`). A command whose completion is slow (over 25ms, such as `man` or `git`) gets
+  history hints only. `NEOSH_SUGGEST=history` in `~/.neoshrc` hints from history alone,
+  `NEOSH_SUGGEST=off` not at all.
 
 ## Hooks and integrations
 
