@@ -77,8 +77,11 @@ hands a line to another shell. What neosh adds is below.
 - NSH-50: What setup would write is shown first and written only on yes,
   into `~/.neoshrc` between `# >>> neosh setup >>>` and
   `# <<< neosh setup <<<`, replacing what an earlier setup wrote there and
-  nothing else. It is shown and written after the last step, the
-  plugins, before setup says neosh is ready. neosh's own look writes no prompt lines, only a comment
+  nothing else. It is written when the look and colour steps are done,
+  before the model step, so leaving setup later keeps them; no to
+  writing it still goes on to the model step. The last step's answer
+  (plugins, NSH-78) then changes that block's `plugins=` line without a
+  second question. neosh's own look writes no prompt lines, only a comment
   naming the choice, so a first start that kept every default is not
   offered setup again; that is written without asking, unless it takes an
   earlier setup's look out. It counts from the next neosh, or after
@@ -188,8 +191,10 @@ hands a line to another shell. What neosh adds is below.
   neosh knows by name (NSH-69, today z) with what it does (`z: jump to
   folders you use often, as z proj`), asked yes or no (NSH-101), yes the
   default, as zsh ships none and z is only suggested. Those taken are
-  written in the block as `plugins=(z)`; none taken writes no `plugins`
-  line. Run again, an earlier setup's choice is the default: an earlier
+  put in the block written earlier (NSH-50) as `plugins=(z)`, said in a
+  dim line (`· plugins=(z) is in ~/.neoshrc.`); none taken takes the
+  line out. With nothing written (no to `Write it?`), the step still
+  asks and says the line to add. Run again, an earlier setup's choice is the default: an earlier
   block with no `plugins` line, as one that took none leaves, makes it
   no. `--yes` takes the defaults without asking. Plugins named outside
   the block (a `plugins=` line of your own) are left alone: the step

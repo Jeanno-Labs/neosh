@@ -97,10 +97,12 @@ navi's manual, `navi setup` and `navi usage`. This manual covers the shell.
 - Step 4 of 5, your login shell: whether terminals should start neosh. No unless you say
   yes; if neosh already is your login shell, it says so and asks nothing.
 - Step 5 of 5, suggested plugins: each plugin neosh knows by name (today `z`, see
-  Plugins), yes by default, written as `plugins=(z)`. Run again, your earlier choice is
-  the default. If your `~/.neoshrc` names plugins itself, outside the markers, setup
+  Plugins), yes by default, added to what setup wrote as `plugins=(z)` without asking
+  again (if you said no to writing, it shows the line to add). Run again, your earlier
+  choice is the default. If your `~/.neoshrc` names plugins itself, outside the markers, setup
   leaves them alone.
-- What setup would write is shown after the last step and written only on yes.
+- What setup would write is shown after the colours step and written only on yes, so
+  quitting later keeps your look.
 - It writes only between `# >>> neosh setup >>>` and `# <<< neosh setup <<<` in
   `~/.neoshrc`, replacing what an earlier setup wrote there and nothing else. Edit outside
   the markers freely.

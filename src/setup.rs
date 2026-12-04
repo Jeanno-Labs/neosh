@@ -245,41 +245,17 @@ pub fn run(options: &Options, rc: &Path) -> i32 {
     if steps {
         completions();
     }
-    // NSH-48: the model navi answers with, by navi's own setup.
-    if steps {
-        head("navi, which answers ?");
-        match find("navi") {
-            // navi's setup says itself when it leaves no model answering (SET-29).
-            Some(navi) => {
-                let _ = Command::new(navi).arg("setup").status();
-            }
-            None => println!("navi answers ? and is not installed. Install it, then run neosh --setup again:\n  {INSTALL_NAVI}"),
-        }
-    }
-    // NSH-80: neosh as the login shell, asked; no unless yes.
-    if steps {
-        head("Your login shell");
-        login_step();
-    }
-    // NSH-78: the plugins, asked last; an earlier setup's are kept when not
-    // asked, and are the defaults when asked.
+    // NSH-78: written with the look, as given or an earlier setup's; the
+    // last step changes them (none when the rc names its own).
+    let own = own_plugins(&before);
     let plugins = match &options.plugins {
-        _ if own_plugins(&before) => {
-            if (steps || options.plugins.is_some()) && !theme_only {
-                if steps {
-                    head("Suggested plugins");
-                }
+        _ if own => {
+            if options.plugins.is_some() && !theme_only {
                 println!("{}", dim(&format!("· {} names its own plugins; they stay as they are.", tilde(rc))));
             }
             None
         }
         Some(names) => Some(names.clone()),
-        None if steps => {
-            head("Suggested plugins");
-            // Yes, unless an earlier setup's block left the plugin out.
-            let earlier = block(&before).map(|_| earlier_plugins(&before).unwrap_or_default());
-            Some(pick_plugins(earlier, options.yes))
-        }
         None => earlier_plugins(&before),
     };
     // NSH-49
@@ -315,8 +291,8 @@ pub fn run(options: &Options, rc: &Path) -> i32 {
             lines
         }
     };
-    if let Some(names) = plugins.filter(|p| !p.is_empty() && !theme_only) {
-        lines.push(format!("plugins=({})", names.join(" ")));
+    if let Some(names) = plugins.filter(|_| !theme_only) {
+        lines = with_plugins(&lines, &names);
     }
     if let Some(name) = &theme {
         lines.push(format!("NEOSH_THEME={name}"));
@@ -331,6 +307,8 @@ pub fn run(options: &Options, rc: &Path) -> i32 {
         let kept = if path.exists() { format!(" (the one there now is kept as {}.bak)", tilde(path)) } else { String::new() };
         println!("{} becomes starship's preset {name}{kept}.", tilde(path));
     }
+    // Whether the rc's block is `lines` now, so the plugins step can change it.
+    let mut saved = true;
     if after == before && config.is_none() {
         println!("{}", dim(&format!("· {} already has this look.", tilde(rc))));
     } else {
@@ -348,6 +326,7 @@ pub fn run(options: &Options, rc: &Path) -> i32 {
         let write = !asking || yes_no("Write it? [Y/n] ", true);
         if !write {
             println!("Nothing written.");
+            saved = false;
         }
         if write && after != before {
             if let Err(e) = std::fs::write(rc, after) {
@@ -362,6 +341,51 @@ pub fn run(options: &Options, rc: &Path) -> i32 {
                 return 1;
             }
             println!("{}", dim(&format!("· Saved starship's preset {name} in {}.", tilde(path))));
+        }
+    }
+    // NSH-48: the model navi answers with, by navi's own setup.
+    if steps {
+        head("navi, which answers ?");
+        match find("navi") {
+            // navi's setup says itself when it leaves no model answering (SET-29).
+            Some(navi) => {
+                let _ = Command::new(navi).arg("setup").status();
+            }
+            None => println!("navi answers ? and is not installed. Install it, then run neosh --setup again:\n  {INSTALL_NAVI}"),
+        }
+    }
+    // NSH-80: neosh as the login shell, asked; no unless yes.
+    if steps {
+        head("Your login shell");
+        login_step();
+    }
+    // NSH-78: suggested plugins, last; the answer changes the block saved
+    // above, or, with nothing saved, is said as the line to add.
+    if steps && options.plugins.is_none() {
+        head("Suggested plugins");
+        if own {
+            println!("{}", dim(&format!("· {} names its own plugins; they stay as they are.", tilde(rc))));
+        } else {
+            // Yes, unless an earlier setup's block left the plugin out.
+            let earlier = block(&before).map(|_| earlier_plugins(&before).unwrap_or_default());
+            let taken = pick_plugins(earlier, options.yes);
+            let line = format!("plugins=({})", taken.join(" "));
+            if !saved {
+                if !taken.is_empty() {
+                    println!("To load {}, add this to {}:\n  {line}", taken.join(" and "), tilde(rc));
+                }
+            } else {
+                let now = std::fs::read_to_string(rc).unwrap_or_default();
+                let changed = with_block(&now, &with_plugins(&lines, &taken));
+                if changed != now
+                    && let Err(e) = std::fs::write(rc, changed)
+                {
+                    eprintln!("neosh: could not write {}: {e}", rc.display());
+                    return 1;
+                }
+                let said = if taken.is_empty() { format!("· No plugins in {}.", tilde(rc)) } else { format!("· {line} is in {}.", tilde(rc)) };
+                println!("{}", dim(&said));
+            }
         }
     }
     if terminal {
@@ -580,6 +604,17 @@ fn own_plugins(rc: &str) -> bool {
 fn earlier_plugins(rc: &str) -> Option<Vec<String>> {
     let value = setting_in(rc, "plugins")?;
     Some(value.trim_matches(['(', ')']).split_whitespace().map(|w| w.trim_matches(['\'', '"']).to_string()).collect())
+}
+
+/// NSH-78: setup's lines with `plugins=(…)` for `names` (none for none),
+/// before the palette's line.
+fn with_plugins(lines: &[String], names: &[String]) -> Vec<String> {
+    let mut out: Vec<String> = lines.iter().filter(|l| !l.trim().starts_with("plugins=")).cloned().collect();
+    if !names.is_empty() {
+        let at = out.iter().position(|l| l.starts_with("NEOSH_THEME=")).unwrap_or(out.len());
+        out.insert(at, format!("plugins=({})", names.join(" ")));
+    }
+    out
 }
 
 /// NSH-78: each plugin neosh knows, with what it does, asked in turn; yes
