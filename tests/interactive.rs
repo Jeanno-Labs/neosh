@@ -196,9 +196,9 @@ fn the_prompt_shows_the_branch_and_history_outlives_the_session() {
 fn starship_draws_the_prompt_with_neosh_s_config() {
     let home = Home::new("starship").starship();
     let screen = home.run(&["set -o vi", "sleep 5; false", "@wait 5", "@esc", "@type i", "NEOSH_THEME=dusk", "exit"], &[]);
-    // The right is starship's, the transient line its character.
+    // The right is starship's.
     assert!(screen.contains("✘ 1 u@h"), "{screen}");
-    assert!(screen.contains("❯ sleep 5; false"), "{screen}");
+    assert!(screen.contains("u@h\x1b8sleep 5; false"), "the whole prompt stays: {screen}");
     assert!(screen.contains("\n❮ "), "vi's normal mode: {screen}");
     let log = home.starship_log();
     let config = home.0.join(".config/neosh/starship");
@@ -208,6 +208,20 @@ fn starship_draws_the_prompt_with_neosh_s_config() {
     // A palette changed at the prompt is the next prompt's.
     assert!(log.lines().last().unwrap().ends_with("dusk-256-square.toml"), "{log}");
     assert!(config.join("ocean-256-square.toml").exists() && config.join("dusk-256-square.toml").exists());
+}
+
+// NSH-93, NSH-136: a line run keeps its whole prompt, drawn again with it
+// on Enter; with `NEOSH_TRANSIENT_PROMPT=1`, only starship's character.
+#[test]
+fn the_whole_prompt_stays_unless_a_transient_one_is_asked_for() {
+    let home = Home::new("transient").starship();
+    let typed = ["echo one", "echo two", "exit"];
+    let kept = home.run(&typed, &[]);
+    let short = home.run(&typed, &[("NEOSH_TRANSIENT_PROMPT", "1")]);
+    assert!(kept.contains("u@h\x1b8echo one"), "{kept}");
+    assert!(short.contains("❯ echo one") && !short.contains("u@h\x1b8echo one"), "{short}");
+    assert_eq!(kept.matches(" work ").count(), 6, "{kept}");
+    assert_eq!(short.matches(" work ").count(), 3, "{short}");
 }
 
 // NSH-108
@@ -461,7 +475,7 @@ fn precmd_and_preexec_run_as_in_zsh_and_leave_the_status() {
     let lines: Vec<&str> = screen.lines().map(str::trim).collect();
     assert!(lines.contains(&"pe: false") && lines.contains(&"pc saw 1"), "{screen}");
     // The status is the command's, for the prompt and for `$?`.
-    assert!(regex::Regex::new("✘ 1 .*❯ echo status").unwrap().is_match(&screen), "{screen}");
+    assert!(regex::Regex::new("✘ 1 u@h\x1b8echo status").unwrap().is_match(&screen), "{screen}");
     assert!(lines.contains(&"status 1"), "{screen}");
     assert!(screen.contains("hooked $ exit"), "{screen}");
 }
@@ -563,8 +577,8 @@ fn a_line_for_navi_sets_the_status_as_a_command_does() {
         assert!(lines.contains(&want), "{want}: {screen}");
     }
     // The prompt after an answer shows no failure from before it.
-    assert!(regex::Regex::new("✘ 1 .*❯ \\? why").unwrap().is_match(&screen), "{screen}");
-    assert!(screen.lines().any(|l| l.contains("❯ echo after-answer") && !l.contains('✘')), "{screen}");
+    assert!(regex::Regex::new("✘ 1 u@h\x1b8\\? why").unwrap().is_match(&screen), "{screen}");
+    assert!(screen.lines().any(|l| l.contains("\x1b8echo after-answer") && !l.contains('✘')), "{screen}");
     // With no navi to ask: 127, as a command not found.
     let screen = home.run(&["PATH=/usr/bin:/bin", "? anyone", "echo none $?", "exit"], &[]);
     assert!(screen.lines().any(|l| l.trim() == "none 127"), "{screen}");

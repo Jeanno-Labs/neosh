@@ -289,7 +289,8 @@ prompt clears once navi has answered.
   `~/.config/starship.toml` is left alone. `NEOSH_THEME` or `NEOSH_PROMPT_STYLE` set at the
   prompt counts at the next one.
 - When the terminal is too narrow for both sides, the right side is left out.
-- Once you press Enter, the line keeps only `❯ ` and your command, so scrollback stays
+- Once you press Enter, the whole prompt stays above your command, both sides.
+  `NEOSH_TRANSIENT_PROMPT=1` leaves only `❯ ` and the command instead, so scrollback stays
   short (as powerlevel10k's transient prompt).
 - `NO_COLOR` turns colour off; the pills become plain text.
 - To change what it shows, use a starship config of your own: copy neosh's (the path is in

@@ -963,7 +963,10 @@ fn ours<SE: brush_core::ShellExtensions>(s: &brush_core::Shell<SE>, took: Option
             let plain = |t: String| if theme == Theme::Plain { starship::strip_ansi(&t) } else { t };
             drawn.prompt = plain(d.left);
             drawn.alt_side_prompt = plain(d.right);
-            drawn.transient_prompt = Some(plain(d.transient));
+            // NSH-136: the whole prompt stays in the scrollback; `NEOSH_TRANSIENT_PROMPT=1` leaves `❯ ` only.
+            if s.env_str("NEOSH_TRANSIENT_PROMPT").is_some_and(|v| matches!(v.trim(), "1" | "yes" | "on" | "true")) {
+                drawn.transient_prompt = Some(plain(d.transient));
+            }
             drawn.vi_normal_prompt = d.normal.map(plain);
             return drawn;
         }
