@@ -47,7 +47,11 @@ navi's manual, `navi setup` and `navi usage`. This manual covers the shell.
   is left without a shell. Then it removes neosh and asks whether to move your settings,
   history and plugins (`~/.neoshrc`, `~/.neosh_history`, `~/.neosh`) to
   `~/neosh-uninstalled-<time>`, so a new install starts fresh, and whether to remove navi.
-  `--yes` answers yes to all. `./install.sh --uninstall` removes only the program.
+  `--yes` answers yes to all. `--all` also moves setup's and navi's settings
+  (`~/.config/neosh`, `~/.navi`) and removes the navi checkout and what the installer put in
+  `~/.local/bin` (starship, fzf, carapace, Node), leaving what Homebrew installed; to test the
+  install from scratch: `curl -fsSL https://raw.githubusercontent.com/jeanno-labs/neosh/main/uninstall.sh | sh -s -- --all --yes`, then install again.
+  `./install.sh --uninstall` removes only the program.
 - It replaces or removes only a neosh: if `~/.local/bin/neosh` is something else, it stops.
 - At the end it asks whether neosh should be your login shell (no unless you say yes;
   `NEOSH_LOGIN_SHELL=yes` or `no` answers without asking). Yes adds neosh to `/etc/shells`
