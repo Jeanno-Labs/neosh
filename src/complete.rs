@@ -332,10 +332,16 @@ pub fn rank(typed: &str, candidates: &[String]) -> Vec<(usize, Vec<usize>)> {
 /// `NEOSH_COMPLETION` `off` or `bash`.
 fn described(line: &str, pos: usize, shell: &mut dyn std::any::Any) -> Option<(usize, Vec<Candidate>)> {
     let shell = shell.downcast_mut::<Shell>()?;
+    let w = words(line, pos);
+    // NSH-124: `cd -<Tab>` offers the directory stack, as zsh does.
+    if w.before.len() == 1 && w.before[0] == "cd" && !w.quoted && (w.current == "-" || crate::cd::stack_index(&w.current).is_some()) {
+        let dirs: Vec<String> = shell.directory_stack().iter().rev().map(|d| shell.tilde_shorten(d.to_string_lossy().into_owned())).collect();
+        let found = stack_candidates(&w.current, &dirs);
+        return (!found.is_empty()).then_some((w.start, found));
+    }
     if mode(shell.env_str("NEOSH_COMPLETION").as_deref()) != Mode::All {
         return None;
     }
-    let w = words(line, pos);
     if w.before.is_empty() || w.quoted || w.redirected {
         return None;
     }
@@ -372,6 +378,18 @@ fn described(line: &str, pos: usize, shell: &mut dyn std::any::Any) -> Option<(u
         }
     }
     None
+}
+
+/// NSH-124: `-1`, `-2`… for the stack's directories (newest first, as
+/// `dirs -v` numbers them), each shown as its number with the directory
+/// beside it, those starting with what is typed.
+pub fn stack_candidates(typed: &str, dirs: &[String]) -> Vec<Candidate> {
+    dirs.iter()
+        .enumerate()
+        .map(|(i, dir)| (format!("-{}", i + 1), dir))
+        .filter(|(value, _)| value.starts_with(typed))
+        .map(|(value, dir)| Candidate { display: Some(value[1..].to_string()), value, description: Some(dir.clone()), matched: Vec::new(), space: true })
+        .collect()
 }
 
 /// What carapace is asked to complete for the typed word (NSH-96).
@@ -508,6 +526,35 @@ mod tests {
         assert_eq!(rank("ls", &s(&["ls "])), vec![(0, vec![0, 1])]);
         // An empty word takes all.
         assert_eq!(rank("", &s(&["a", "b"])).len(), 2);
+    }
+
+    // NSH-126
+    #[test]
+    fn the_hint_is_the_one_completion_or_their_common_start() {
+        use brush_interactive::hinter::{Strategy, from_candidates, strategy};
+        assert_eq!(from_candidates("Doc", &s(&["Documents/"])), "uments/");
+        assert_eq!(from_candidates("gr", &s(&["grep ", "groups "])), "");
+        assert_eq!(from_candidates("rea", &s(&["readme.md ", "readme.txt "])), "dme.");
+        assert_eq!(from_candidates("ls", &s(&["ls "])), "", "nothing but a space");
+        assert_eq!(from_candidates("dow", &s(&["Downloads/"])), "", "only what starts as typed");
+        assert_eq!(from_candidates("a", &s(&["ab ", "Ab "])), "", "not when some do not fit");
+        assert_eq!(from_candidates("x", &[]), "");
+        assert_eq!(from_candidates("", &s(&["only/"])), "only/");
+        assert_eq!(strategy(None), Strategy::Both);
+        assert_eq!(strategy(Some("history")), Strategy::History);
+        assert_eq!(strategy(Some("off")), Strategy::Off);
+    }
+
+    // NSH-124
+    #[test]
+    fn cd_minus_offers_the_stack_numbered() {
+        let dirs = s(&["~/a", "/b", "~/c", "~/d", "~/e", "~/f", "~/g", "~/h", "~/i", "~/j"]);
+        let all = stack_candidates("-", &dirs);
+        assert_eq!(all.len(), 10);
+        assert_eq!(all[0], Candidate { value: "-1".into(), display: Some("1".into()), description: Some("~/a".into()), matched: vec![], space: true });
+        let ones: Vec<String> = stack_candidates("-1", &dirs).into_iter().map(|c| c.value).collect();
+        assert_eq!(ones, ["-1", "-10"]);
+        assert!(stack_candidates("-", &[]).is_empty());
     }
 
     // NSH-96

@@ -407,6 +407,24 @@ fn history_expands_as_in_bash() {
     assert!(!lines.iter().any(|l| l.ends_with("echo !$") && l.starts_with(char::is_numeric)), "{screen}");
 }
 
+// NSH-125
+#[test]
+fn with_histverify_an_expanded_line_comes_back_to_edit_before_it_runs() {
+    let home = Home::new("histverify");
+    let screen = home.run(&["shopt -s histverify", "echo one two", "echo !$", "@type  more", "", "^two^three", "", "?", "about !echo", "", "@esc", "history", "exit"], &[]);
+    let lines: Vec<&str> = screen.lines().map(str::trim).collect();
+    // Not printed nor run at once: back at the prompt, edited, then run.
+    assert!(!lines.contains(&"two"), "{screen}");
+    assert!(lines.contains(&"two more") && screen.contains("❯ echo two more"), "{screen}");
+    assert!(lines.contains(&"three more"), "{screen}");
+    // In navi mode the line comes back as a question still.
+    assert!(home.log().contains("-p about echo three more"), "{}\n{screen}", home.log());
+    // History keeps what ran, not the line with `!`.
+    let history: Vec<&str> = lines.iter().copied().filter(|l| l.starts_with(char::is_numeric)).collect();
+    assert!(history.iter().any(|l| l.ends_with("echo two more")), "{screen}");
+    assert!(!history.iter().any(|l| l.contains('!') || l.contains('^')), "{screen}");
+}
+
 // NSH-32
 #[test]
 fn history_modifiers_work_as_in_bash() {
@@ -467,7 +485,8 @@ fn history_is_as_long_as_histsize_and_histfilesize_say() {
     let earlier: String = (1..=20).map(|n| format!("echo {n}\n")).collect();
     std::fs::write(home.0.join(".neosh_history"), &earlier).unwrap();
     let screen = home.run(&["echo sizes $HISTSIZE $HISTFILESIZE", "exit"], &[]);
-    assert!(screen.lines().any(|l| l.trim() == "sizes 500 500"), "bash's defaults: {screen}");
+    // NSH-120: zsh setups' sizes, and ignoreboth.
+    assert!(screen.lines().any(|l| l.trim() == "sizes 10000 10000"), "{screen}");
     std::fs::write(home.0.join(".neosh_history"), &earlier).unwrap();
     let screen = home.run(&["history | wc -l", "exit"], &[("HISTSIZE", "5"), ("HISTFILESIZE", "3")]);
     assert!(screen.lines().any(|l| l.trim() == "5"), "{screen}");
@@ -476,6 +495,55 @@ fn history_is_as_long_as_histsize_and_histfilesize_say() {
     std::fs::write(home.0.join(".neosh_history"), &earlier).unwrap();
     home.run(&["exit"], &[("HISTFILESIZE", "-1")]);
     assert_eq!(std::fs::read_to_string(home.0.join(".neosh_history")).unwrap().lines().count(), 21, "below zero keeps all");
+}
+
+// NSH-120
+#[test]
+fn history_ignores_a_repeat_and_a_spaced_line_by_default() {
+    let home = Home::new("histdefaults");
+    let screen = home.run(&["echo $HISTCONTROL", "echo a", "echo a", " echo secret", "exit"], &[]);
+    assert!(screen.lines().any(|l| l.trim() == "ignoreboth"), "{screen}");
+    let saved = std::fs::read_to_string(home.0.join(".neosh_history")).unwrap();
+    assert_eq!(saved.lines().collect::<Vec<_>>(), ["echo $HISTCONTROL", "echo a", "exit"], "{saved}");
+    // The environment's own wins.
+    home.run(&["echo b", "echo b", "exit"], &[("HISTCONTROL", "")]);
+    let saved = std::fs::read_to_string(home.0.join(".neosh_history")).unwrap();
+    assert_eq!(saved.matches("echo b").count(), 2, "{saved}");
+}
+
+// NSH-121
+#[test]
+fn each_line_is_written_as_it_runs_and_shared_when_asked() {
+    // Shared: ↑ from `true` finds the other session's line, run again.
+    let home = Home::new("share");
+    let (a, b) = std::thread::scope(|scope| {
+        let b = scope.spawn(|| home.run(&["echo from-b", "@wait 5", "exit"], &[]));
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        let a = home.run(&["@wait 3", "true", "\x1b[A\x1b[A", "exit"], &[("NEOSH_SHARE_HISTORY", "1")]);
+        (a, b.join().unwrap())
+    });
+    assert!(a.lines().any(|l| l.trim() == "from-b") && a.contains("❯ echo from-b"), "{a}");
+    assert!(b.lines().any(|l| l.trim() == "from-b"), "{b}");
+    // Each line written once.
+    let saved = std::fs::read_to_string(home.0.join(".neosh_history")).unwrap();
+    assert_eq!(saved.matches("echo from-b").count(), 2, "{saved}");
+    // By default: written as it runs, so killed sessions lose nothing, but
+    // not read into another running session.
+    let home = Home::new("share-off");
+    let (a, _) = std::thread::scope(|scope| {
+        let b = scope.spawn(|| home.run(&["echo from-b", "@wait 4", "exit"], &[]));
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        let a = home.run(&["@wait 3", "true", "\x1b[A\x1b[A", "exit"], &[]);
+        (a, b.join().unwrap())
+    });
+    assert!(!a.lines().any(|l| l.trim() == "from-b"), "{a}");
+    // drive.py kills each session at the end; `exit` is written by brush, the rest as run.
+    let saved = std::fs::read_to_string(home.0.join(".neosh_history")).unwrap();
+    assert!(saved.contains("echo from-b\n") && saved.contains("true\n"), "{saved}");
+    let home = Home::new("inc-append");
+    home.run(&["echo kept", "@wait 1"], &[]);
+    let saved = std::fs::read_to_string(home.0.join(".neosh_history")).unwrap_or_default();
+    assert_eq!(saved, "echo kept\n", "killed without exit: {saved}");
 }
 
 // NSH-28
@@ -544,6 +612,57 @@ fn autocd_cdspell_and_the_terminal_size_work_as_in_bash() {
         assert!(history.iter().any(|l| l.ends_with(typed)), "{typed}: {screen}");
     }
     assert!(!history.iter().any(|l| l.contains("cd --") || l.contains("../..")), "{screen}");
+}
+
+// NSH-122, NSH-123, NSH-124
+#[test]
+fn every_cd_pushes_the_directory_left_and_cd_minus_n_goes_back() {
+    let home = Home::new("pushd");
+    for d in ["a", "b", "c"] {
+        std::fs::create_dir_all(home.0.join("work").join(d)).unwrap();
+    }
+    let screen = home.run(
+        &["cd a", "cd ../b", "../c", "dirs -v", "cd -2", "pwd", "dirs -v", "cd -", "cd -9", "@type cd -\t", "", "", "pwd", "exit"],
+        &[],
+    );
+    let lines: Vec<&str> = screen.lines().map(str::trim).collect();
+    let work = std::fs::canonicalize(home.0.join("work")).unwrap();
+    let at = |d: &str| work.join(d).display().to_string();
+    // Pushed once each, autocd too, the one now current left out, newest first.
+    let first = lines.iter().position(|l| l.starts_with("0  ")).unwrap();
+    assert_eq!(&lines[first..first + 4], [format!("0  {}", at("c")), format!("1  {}", at("b")), format!("2  {}", at("a")), format!("3  {}", work.display())], "{screen}");
+    // `cd -2` is the second of `dirs -v`, taken out and gone to; the one left pushed.
+    assert!(lines.contains(&at("a").as_str()), "{screen}");
+    let second = lines.iter().rposition(|l| l.starts_with("0  ")).unwrap();
+    assert_eq!(&lines[second..second + 4], [format!("0  {}", at("a")), format!("1  {}", at("c")), format!("2  {}", at("b")), format!("3  {}", work.display())], "{screen}");
+    // `cd -` as in bash: printed.
+    assert!(lines.contains(&at("c").as_str()), "{screen}");
+    assert!(screen.contains("cd: -9: directory stack index out of range"), "{screen}");
+    // Tab after `cd -`: the stack, numbered, each with its directory.
+    assert!(regex::Regex::new(&format!(r"1\s+{}", regex::escape(&at("a")))).unwrap().is_match(&screen), "{screen}");
+    assert!(regex::Regex::new(&format!(r"2\s+{}", regex::escape(&at("b")))).unwrap().is_match(&screen), "{screen}");
+    // Chosen with Enter, it goes there.
+    assert_eq!(lines.iter().filter(|l| **l == at("a")).count(), 2, "{screen}");
+}
+
+// NSH-126
+#[test]
+fn with_no_history_to_hint_the_hint_completes_the_word() {
+    let home = Home::new("hint");
+    std::fs::create_dir_all(home.0.join("work/Documents")).unwrap();
+    std::fs::write(home.0.join("work/Documents/report.txt"), "the-report\n").unwrap();
+    // → takes the hint, as it takes history's.
+    let screen = home.run(&["@type ls Docu", "\x1b[C", "exit"], &[]);
+    assert!(screen.lines().any(|l| l.trim() == "report.txt"), "{screen}");
+    assert!(screen.contains("❯ ls Documents/"), "{screen}");
+    // A command name (an alias here), and a file under ~/.
+    let screen = home.run(&["alias zzhello='echo hi-there'", "@type zzh", "\x1b[C", "@type cat ~/work/Documents/re", "\x1b[C", "exit"], &[]);
+    assert!(screen.lines().any(|l| l.trim() == "hi-there"), "{screen}");
+    assert!(screen.lines().any(|l| l.trim() == "the-report"), "{screen}");
+    // Off with NEOSH_SUGGEST=history.
+    std::fs::remove_file(home.0.join(".neosh_history")).unwrap();
+    let screen = home.run(&["@type ls Docu", "\x1b[C", "exit"], &[("NEOSH_SUGGEST", "history")]);
+    assert!(screen.contains("ls: Docu: No such file or directory"), "{screen}");
 }
 
 // NSH-47

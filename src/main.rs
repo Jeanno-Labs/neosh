@@ -22,7 +22,9 @@ mod profiles;
 mod prompt;
 mod record;
 mod setup;
+mod share;
 mod starship;
+mod suggest;
 mod term;
 
 use std::io::{IsTerminal as _, Write as _};
@@ -198,14 +200,14 @@ async fn run(args: Args) -> Result<u8, ShellError> {
     if interactive && inherited.is_none() {
         shell.lock().await.env_mut().set_global("PS1", brush_core::ShellVariable::new(prompt::DEFAULT_PS1))?;
     }
-    // NSH-27: as long as bash's history, unless the environment says otherwise.
+    // NSH-120: history as zsh setups keep it, unless the environment says otherwise.
     if interactive {
         let mut s = shell.lock().await;
         // NSH-29: on as in zsh setups; the rc can `shopt -u autocd`.
         s.options_mut().auto_cd = true;
-        for name in ["HISTSIZE", "HISTFILESIZE"] {
+        for (name, value) in [("HISTSIZE", histsize::DEFAULT), ("HISTFILESIZE", histsize::DEFAULT), ("HISTCONTROL", histsize::CONTROL)] {
             if std::env::var_os(name).is_none() {
-                s.env_mut().set_global(name, brush_core::ShellVariable::new(histsize::DEFAULT))?;
+                s.env_mut().set_global(name, brush_core::ShellVariable::new(value))?;
             }
         }
     }
@@ -285,6 +287,14 @@ async fn run(args: Args) -> Result<u8, ShellError> {
         }
         shell.lock().await.run_script(std::path::Path::new(script), args.rest.iter().skip(1)).await?;
     } else if let Some(input) = &mut editor {
+        // NSH-126: the hint's quick completer, PATH's folders (after the rc) and this one read ahead.
+        brush_interactive::hinter::set_suggest(suggest::hint);
+        {
+            let s = shell.lock().await;
+            let mut dirs: Vec<PathBuf> = std::env::split_paths(s.env_str("PATH").as_deref().unwrap_or("")).filter(|p| p.is_absolute()).collect();
+            dirs.push(s.working_dir().to_path_buf());
+            suggest::warm(dirs);
+        }
         // NSH-18: VS Code's command marks, where brush finds them supported (`ui`).
         brush_interactive::InteractiveShell::new(&shell, input, &(&ui).into())?.run_interactively().await?;
         // NSH-27: the file as long as HISTFILESIZE says, now history is written.
@@ -333,6 +343,10 @@ struct WithNavi<IB: InputBackend> {
     told_unrecorded: bool,
     /// NSH-62: navi, sent to the background with ^Z, working on.
     away: Option<away::Navi>,
+    /// NSH-121: how far this session has read the shared history file.
+    shared: Option<share::Shared>,
+    /// NSH-125: a line history expansion made, to edit before it runs.
+    verify: Option<String>,
 }
 
 /// What neosh needs to mark commands for the recorder (NSH-36, NSH-40).
@@ -358,7 +372,7 @@ impl Marks {
 impl<IB: InputBackend> WithNavi<IB> {
     fn new(inner: IB) -> Self {
         let started = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-        Self { inner, recent: navi::Recent::default(), handed: None, piped: None, noted: false, took: None, suggested: None, offered: None, missed: None, retyped: None, substituted: bang::Memory::default(), settle: None, session: format!("neosh-{started}-{}", std::process::id()), marks: Marks::from_env(), hinted: 0, told_unrecorded: false, away: None }
+        Self { inner, recent: navi::Recent::default(), handed: None, piped: None, noted: false, took: None, suggested: None, offered: None, missed: None, retyped: None, substituted: bang::Memory::default(), settle: None, session: format!("neosh-{started}-{}", std::process::id()), marks: Marks::from_env(), hinted: 0, told_unrecorded: false, away: None, shared: None, verify: None }
     }
 }
 
@@ -388,6 +402,31 @@ impl<IB: InputBackend> WithNavi<IB> {
                     s.set_last_exit_status(0);
                 }
                 self.away = Some(n);
+            }
+        }
+    }
+}
+
+impl<IB: InputBackend> WithNavi<IB> {
+    /// NSH-121: each line written to the history file at the next prompt,
+    /// and with `NEOSH_SHARE_HISTORY=1` other sessions' lines read in.
+    fn share<SE: brush_core::ShellExtensions>(&mut self, s: &mut brush_core::Shell<SE>) {
+        let Some(path) = s.history_file_path() else {
+            self.shared = None;
+            return;
+        };
+        let Some(shared) = self.shared.as_mut().filter(|sh| sh.path() == path) else {
+            // The file starts being followed here.
+            self.shared = Some(share::Shared::new(&path));
+            return;
+        };
+        let read = share::on(s.env_str("NEOSH_SHARE_HISTORY").as_deref());
+        let stamps = s.env().is_set("HISTTIMEFORMAT");
+        let keep = histsize::limit(s.env_str("HISTSIZE").as_deref());
+        if let Some(history) = s.history_mut() {
+            let _ = share::sync(history, shared, stamps, read);
+            if let Some(keep) = keep {
+                histsize::trim_list(history, keep);
             }
         }
     }
@@ -452,6 +491,10 @@ impl<IB: InputBackend> InputBackend for WithNavi<IB> {
                 if let Some(history) = guard.as_mut().and_then(|s| s.history_mut()) {
                     settle(history, &line, keep, erase);
                 }
+            }
+            // NSH-121: lines written as they run; other sessions' read in when shared.
+            if let Some(s) = guard.as_mut() {
+                self.share(s);
             }
             if let (Some((line, dir, at)), Some(s)) = (self.handed.take(), guard.as_mut()) {
                 let took = at.elapsed();
@@ -549,6 +592,10 @@ impl<IB: InputBackend> InputBackend for WithNavi<IB> {
                 let end = command.len();
                 self.inner.set_read_buffer(command, end);
             }
+            if let Some(expanded) = self.verify.take() {
+                let end = expanded.len();
+                self.inner.set_read_buffer(expanded, end);
+            }
             // NSH-54: in navi mode the prompt ends in `?`.
             let in_mode = NAVI_MODE.load(Ordering::Relaxed);
             let again = if in_mode {
@@ -589,7 +636,9 @@ impl<IB: InputBackend> InputBackend for WithNavi<IB> {
                 line = format!("?{typed}\n");
             }
             // NSH-24: `!!` and the rest, before anything reads the line.
-            let history = guard.as_ref().filter(|s| s.options().enable_bang_style_history_substitution).map(|s| -> Vec<String> { s.history().map(|h| h.iter().map(|i| i.command_line.clone()).collect()).unwrap_or_default() });
+            // Only a line that can expand pays for the copy (NSH-120's 10000 lines).
+            let may_expand = line.contains('!') || line.trim_start().starts_with('^');
+            let history = guard.as_ref().filter(|s| may_expand && s.options().enable_bang_style_history_substitution).map(|s| -> Vec<String> { s.history().map(|h| h.iter().map(|i| i.command_line.clone()).collect()).unwrap_or_default() });
             if let Some(history) = history {
                 match bang::expand_with(line.trim_end_matches('\n'), &history, &mut self.substituted) {
                     // NSH-32: `:p` prints it and keeps it in history, and runs nothing.
@@ -598,6 +647,12 @@ impl<IB: InputBackend> InputBackend for WithNavi<IB> {
                         if let Some(h) = guard.as_mut().and_then(|s| s.history_mut()) {
                             let _ = h.add(brush_core::history::Item::new(expanded));
                         }
+                        continue;
+                    }
+                    // NSH-125: with `shopt -s histverify`, back at the prompt to edit.
+                    Ok(Some(bang::Expanded { line: expanded, .. })) if guard.as_ref().is_some_and(|s| s.options().allow_modifying_history_substitution) => {
+                        let ours = in_mode && !ran_offered;
+                        self.verify = Some(if ours { expanded.strip_prefix('?').unwrap_or(&expanded).to_string() } else { expanded });
                         continue;
                     }
                     Ok(Some(bang::Expanded { line: expanded, .. })) => {
@@ -616,7 +671,7 @@ impl<IB: InputBackend> InputBackend for WithNavi<IB> {
             let dir = guard.as_ref().map(|s| s.working_dir().to_path_buf()).unwrap_or_else(|| PathBuf::from("."));
             // NSH-26: decided on the line as typed, its leading space and all.
             let mut keep = guard.as_ref().is_none_or(|s| {
-                let previous = s.history().and_then(|h| h.iter().last().map(|i| i.command_line.clone()));
+                let previous = s.history().and_then(|h| h.get(h.count().checked_sub(1)?).map(|i| i.command_line.clone()));
                 histctl::keeps(line.trim_end_matches('\n'), previous.as_deref(), s.env_str("HISTCONTROL").as_deref(), s.env_str("HISTIGNORE").as_deref())
             });
             // NSH-27: room made for it, so history never holds more than HISTSIZE.
@@ -958,6 +1013,9 @@ fn history_file(inherited: Option<std::ffi::OsString>, home: Option<std::ffi::Os
 /// NSH-26: history put right once `line` is in it: dropped if not kept,
 /// and with `erase` its earlier copies dropped.
 fn settle(history: &mut brush_core::history::History, line: &str, keep: bool, erase: bool) {
+    if keep && !erase {
+        return;
+    }
     let ids: Vec<_> = history.iter().filter(|i| i.command_line == line).map(|i| i.id).collect();
     let dropped = match (keep, ids.split_last()) {
         (false, Some((last, _))) => vec![*last],

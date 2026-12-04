@@ -1,4 +1,5 @@
-//! `cd` with bash's `CDPATH` (NSH-25), around brush's own `cd`.
+//! `cd` with bash's `CDPATH` (NSH-25), and zsh's `autopushd` and `cd -N`
+//! (NSH-122, NSH-123), around brush's own `cd`.
 
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
@@ -16,6 +17,33 @@ pub fn install(shell: &mut brush_core::Shell<SE>) {
         let _ = BRUSH_CD.set(cd.execute_func);
         cd.execute_func = execute;
     }
+}
+
+/// NSH-122: how many directories the stack keeps when `DIRSTACKSIZE` (zsh's) says nothing.
+pub const STACK_SIZE: usize = 20;
+
+/// NSH-122: whether `NEOSH_AUTOPUSHD` leaves autopushd on.
+pub fn autopushd(value: Option<&str>) -> bool {
+    !matches!(value.map(str::trim), Some("0" | "off" | "no" | "false"))
+}
+
+/// NSH-122: the stack (top last, as brush keeps it) once `cd` left `old`
+/// for `new`: `old` pushed, no directory twice nor the one now current,
+/// and no more than `size`, the oldest dropped.
+pub fn pushed(stack: &mut Vec<PathBuf>, old: &Path, new: &Path, size: usize) {
+    if old == new {
+        return;
+    }
+    stack.retain(|d| d != old && d != new);
+    stack.push(old.to_path_buf());
+    let over = stack.len().saturating_sub(size);
+    stack.drain(..over);
+}
+
+/// NSH-123: `-N`, zsh's with `pushdminus`: the N-th of `dirs -v`.
+pub fn stack_index(word: &str) -> Option<usize> {
+    let n = word.strip_prefix('-')?;
+    (!n.is_empty() && n.chars().all(|c| c.is_ascii_digit())).then(|| n.parse().ok()).flatten()
 }
 
 /// NSH-25: where `target` is found in `cdpath` from `cwd`, and whether that
@@ -78,6 +106,7 @@ fn execute(context: ExecutionContext<'_, SE>, mut args: Vec<CommandArg>) -> BoxF
         let Some(brush_cd) = BRUSH_CD.get().copied() else {
             return Ok(ExecutionResult::general_error());
         };
+        let interactive = context.shell.options().interactive;
         // The directory named, after any options.
         let mut operand = None;
         let mut options_over = false;
@@ -85,7 +114,7 @@ fn execute(context: ExecutionContext<'_, SE>, mut args: Vec<CommandArg>) -> BoxF
             let CommandArg::String(s) = arg else { continue };
             if !options_over && s == "--" {
                 options_over = true;
-            } else if !options_over && s.starts_with('-') && s != "-" {
+            } else if !options_over && s.starts_with('-') && s != "-" && !(interactive && stack_index(s).is_some()) {
                 continue;
             } else {
                 operand = Some((i, s.clone()));
@@ -93,7 +122,20 @@ fn execute(context: ExecutionContext<'_, SE>, mut args: Vec<CommandArg>) -> BoxF
             }
         }
         let mut printed = None;
-        if let Some((i, target)) = &operand {
+        if let Some((i, target)) = operand.as_ref().filter(|(_, t)| interactive && stack_index(t).is_some()) {
+            // NSH-123: an entry of the stack, taken out of it and gone to.
+            let n = stack_index(target).unwrap_or_default();
+            let stack = context.shell.directory_stack_mut();
+            let Some(at) = (1..=stack.len()).contains(&n).then(|| stack.len() - n) else {
+                if n == 0 {
+                    return Ok(ExecutionResult::success());
+                }
+                let _ = writeln!(context.stderr(), "neosh: cd: {target}: directory stack index out of range");
+                return Ok(ExecutionResult::general_error());
+            };
+            let dir = stack.remove(at);
+            args[*i] = CommandArg::String(dir.to_string_lossy().into_owned());
+        } else if let Some((i, target)) = &operand {
             let cwd = context.shell.working_dir().to_path_buf();
             let cdpath = context.shell.env_str("CDPATH").map(|c| c.into_owned());
             if let Some((found, print)) = look_up(target, cdpath.as_deref(), &cwd) {
@@ -113,9 +155,17 @@ fn execute(context: ExecutionContext<'_, SE>, mut args: Vec<CommandArg>) -> BoxF
             }
         }
         let mut out = context.stdout();
-        let result = brush_cd(context, args).await?;
+        let ExecutionContext { shell, command_name, params } = context;
+        let old = shell.working_dir().to_path_buf();
+        let result = brush_cd(ExecutionContext { shell: &mut *shell, command_name, params }, args).await?;
         if let Some(found) = printed.filter(|_| result.is_success()) {
             let _ = writeln!(out, "{}", found.display());
+        }
+        // NSH-122: zsh's autopushd, in an interactive neosh.
+        if result.is_success() && interactive && autopushd(shell.env_str("NEOSH_AUTOPUSHD").as_deref()) {
+            let size = shell.env_str("DIRSTACKSIZE").and_then(|v| v.trim().parse::<usize>().ok()).filter(|n| *n > 0).unwrap_or(STACK_SIZE);
+            let new = shell.working_dir().to_path_buf();
+            pushed(shell.directory_stack_mut(), &old, &new, size);
         }
         Ok(result)
     })
@@ -147,6 +197,33 @@ mod tests {
         assert_eq!(look_up("neoai", None, &cwd), None);
         assert_eq!(look_up("neoai", Some(""), &cwd), None);
         std::fs::remove_dir_all(&top).unwrap();
+    }
+
+    // NSH-122
+    #[test]
+    fn the_old_directory_is_pushed_once_and_the_stack_kept_short() {
+        let p = |s: &str| PathBuf::from(s);
+        let mut stack = vec![p("/a"), p("/b")];
+        pushed(&mut stack, &p("/c"), &p("/d"), 20);
+        assert_eq!(stack, [p("/a"), p("/b"), p("/c")]);
+        pushed(&mut stack, &p("/d"), &p("/a"), 20);
+        assert_eq!(stack, [p("/b"), p("/c"), p("/d")], "neither twice nor the current one");
+        pushed(&mut stack, &p("/a"), &p("/a"), 20);
+        assert_eq!(stack, [p("/b"), p("/c"), p("/d")], "no move, no push");
+        pushed(&mut stack, &p("/a"), &p("/e"), 2);
+        assert_eq!(stack, [p("/d"), p("/a")], "the oldest dropped");
+        assert!(autopushd(None) && !autopushd(Some("0")) && !autopushd(Some("off")));
+    }
+
+    // NSH-123
+    #[test]
+    fn minus_and_a_number_is_an_entry_of_the_stack() {
+        assert_eq!(stack_index("-1"), Some(1));
+        assert_eq!(stack_index("-12"), Some(12));
+        assert_eq!(stack_index("-0"), Some(0));
+        for not in ["-", "-L", "-1a", "1", "--"] {
+            assert_eq!(stack_index(not), None, "{not}");
+        }
     }
 
     // NSH-30

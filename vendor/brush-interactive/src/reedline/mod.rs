@@ -1,6 +1,7 @@
 mod completer;
 mod edit_mode;
 mod highlighter;
+pub mod hinter;
 mod history;
 mod input_backend;
 mod prompt;

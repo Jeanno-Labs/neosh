@@ -2,8 +2,12 @@
 
 use std::path::Path;
 
-/// What both are when nothing sets them, as in bash.
-pub const DEFAULT: &str = "500";
+/// What both are when nothing sets them: zsh setups' 10000, not bash's 500 (NSH-120).
+pub const DEFAULT: &str = "10000";
+
+/// What `HISTCONTROL` is when nothing sets it (NSH-120): zsh's
+/// `histignoredups` and `histignorespace`.
+pub const CONTROL: &str = "ignoreboth";
 
 /// How many to keep, or `None` for all: a value below zero or not a number.
 pub fn limit(value: Option<&str>) -> Option<usize> {
@@ -12,7 +16,15 @@ pub fn limit(value: Option<&str>) -> Option<usize> {
 
 /// The history file cut to its last `keep` commands, each with the
 /// `#<seconds>` timestamp line before it, if any; left alone when shorter.
+/// Under the file's lock, so a session sharing it (NSH-121) loses no line.
 pub fn trim_file(path: &Path, keep: usize) -> std::io::Result<()> {
+    if !path.exists() {
+        return Ok(());
+    }
+    crate::share::locked(path, |_| cut(path, keep))
+}
+
+fn cut(path: &Path, keep: usize) -> std::io::Result<()> {
     let text = std::fs::read_to_string(path)?;
     let mut entries: Vec<String> = Vec::new();
     let mut stamp: Option<&str> = None;

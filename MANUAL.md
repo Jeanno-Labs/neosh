@@ -350,6 +350,14 @@ installed, neosh sets `FZF_DEFAULT_COMMAND='rg --files'` and
 - `NEOSH_COMPLETION=bash` (in the environment or `~/.neoshrc`) leaves carapace out;
   `NEOSH_COMPLETION=off` bash-completion too. Matching stays.
 - carapace is given up after half a second, so Tab stays quick.
+- As you type, a dim hint after the cursor shows the newest history line that starts with
+  what you typed, as zsh-autosuggestions does; → takes it. With no such line, it shows
+  the rest of the last word: a command name for the first word, else a file or folder
+  name, when one name starts with it, or the start they all share (`ls Docu` hints
+  `ments/`). Only names are looked at, never a command's own completion (so `git ch`
+  hints files, not branches), and it never waits more than 5ms for the disk: a slow or
+  network folder gets no hint. `NEOSH_SUGGEST=history` in `~/.neoshrc` hints from history
+  alone, `NEOSH_SUGGEST=off` not at all.
 
 ## Hooks and integrations
 
@@ -369,10 +377,20 @@ installed, neosh sets `FZF_DEFAULT_COMMAND='rg --files'` and
 - `HISTCONTROL` works as in bash: `ignorespace` (or `ignoreboth`) skips lines typed with a
   space first, so a secret stays out of history; `ignoredups` and `erasedups` drop
   duplicates. `HISTIGNORE` patterns skip matching lines.
-- `HISTSIZE` and `HISTFILESIZE` default to 500, as in bash.
+- As in zsh setups (Oh My Zsh), `HISTSIZE` and `HISTFILESIZE` default to 10000 and
+  `HISTCONTROL` to `ignoreboth` (no repeats, nothing typed with a space first). Set them in
+  `~/.neoshrc` to change them.
+- Each line is written to the history file as soon as it has run (at the next prompt), as
+  zsh's `incappendhistory`, so closing a window, or killing it, loses nothing. A new window
+  finds every earlier window's lines; one already open keeps its own until it restarts.
+- `NEOSH_SHARE_HISTORY=1` in `~/.neoshrc` shares history between the windows open at once,
+  as zsh's `sharehistory`: another window's lines are found by ↑ and ^R from your next
+  prompt on (your own last line still comes first).
 - History expansion works as in bash: `!!`, `!n`, `!-n`, `!text`, `!?text?`, word designators
   (`!$`, `!^`, `!*`, `:n`), modifiers (`:h`, `:t`, `:r`, `:e`, `:s/old/new/`, `:p`, …) and
-  `^old^new`. The expanded line is printed, then run.
+  `^old^new`. The expanded line is printed, then run. With `shopt -s histverify` in
+  `~/.neoshrc` (zsh's `histverify`), it comes back at the prompt instead, to check or edit,
+  and Enter runs it.
 
 ## Bash compatibility
 
@@ -386,6 +404,11 @@ installed, neosh sets `FZF_DEFAULT_COMMAND='rg --files'` and
 - In vi mode, ^E opens the line in `$VISUAL` or `$EDITOR` (or `vi`); what you save comes back
   to the prompt, to run with Enter. In emacs mode ^E is still end of line; bind bash's
   `edit-and-execute-command` to a key (`bind '"\C-x": edit-and-execute-command'`) to edit and run.
+- Every `cd` remembers where you were, as zsh's `autopushd`: `dirs -v` lists the
+  directories, newest first, each once, up to 20 (`DIRSTACKSIZE` to change it). `cd -1` goes
+  back to the one before, `cd -2` the one before that, and `cd -` then Tab lists them,
+  numbered, to pick one. `cd -` still goes back and forth as in bash. `NEOSH_AUTOPUSHD=0`
+  in `~/.neoshrc` turns the remembering off.
 - `CDPATH`, `shopt -s autocd` and `shopt -s cdspell` work as in bash. autocd is on by default
   (`..` goes up), and with it `...` is `../..`, `....` is `../../..`, as in zsh setups;
   `shopt -u autocd` turns both off. `COLUMNS` and `LINES` are kept up to date.

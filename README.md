@@ -90,7 +90,8 @@ not what they hold.
 
 - bash's language and builtins: job control, history expansion (`!!`,
   `^old^new`), `set -o vi` (^E edits the line in `$EDITOR`), `CDPATH`, `shopt -s cdspell`; autocd on, so `..`
-  and `...` (`../..`) go up as in zsh.
+  and `...` (`../..`) go up as in zsh; every `cd` is remembered, so `cd -2`
+  (or `cd -` and Tab) goes back to where you were.
 - Tab completes as zsh does: commands' arguments with descriptions
   (carapace, bash-completion), any case, and inside names (`cd dl` finds
   `Downloads`).
@@ -106,8 +107,10 @@ not what they hold.
   with Homebrew).
 - `precmd`/`preexec` hooks, `PROMPT_COMMAND`, `trap DEBUG` and `bind -x`
   work, so zoxide, fzf and direnv use their bash setup.
-- History lives in `~/.neosh_history`; `HISTCONTROL`, `HISTIGNORE` and
-  `HISTSIZE` work as in bash.
+- History lives in `~/.neosh_history`, each line written as it runs, as in
+  zsh setups (10000 lines, no repeats; `NEOSH_SHARE_HISTORY=1` shares it
+  between open windows); `HISTCONTROL`, `HISTIGNORE` and `HISTSIZE` work
+  as in bash.
 - `neosh -c`, scripts and stdin work as in bash. `-l` also reads `~/.profile`.
 
 All the details are in [spec.md](spec.md).

@@ -267,6 +267,22 @@ hands a line to another shell. What neosh adds is below.
   after `\`, in a comment or after a here-document's `<<` is left alone,
   as is one with more than dots (`a...b`, `wait...`). `...` alone so goes
   two up; history keeps the line as typed.
+- NSH-122: In an interactive neosh every `cd` that changes directory
+  pushes the one left on the directory stack, as zsh's `autopushd` with
+  `pushdignoredups`: autocd's (NSH-29) and `cd -` too, a directory never
+  twice nor the one now current, newest first in `dirs -v`, and no more
+  than `DIRSTACKSIZE` (zsh's, 20 when unset), the oldest dropped.
+  `pushd` and `popd` are bash's. `NEOSH_AUTOPUSHD=0` (or `off`) turns it
+  off.
+- NSH-123: In an interactive neosh, `cd -N` goes to the N-th directory of
+  `dirs -v`, as zsh's with `pushdminus`: `cd -1` the one before, `cd -2`
+  the one before that; it is taken out of the stack and the one left
+  pushed (NSH-122). One the stack does not have says `cd: -N: directory
+  stack index out of range` (status 1); `cd -0` stays. `cd -` is bash's.
+  bash has no `cd -N`; scripts keep bash's `cd`.
+- NSH-124: Tab after `cd -` offers the stack as zsh does: `-1`, `-2`… each
+  shown as its number with its directory beside it (`~` for home), those
+  starting with what is typed.
 - NSH-30: With `shopt -s cdspell` in an interactive neosh, a `cd` to a
   directory that is not there tries each part of the path with one
   character swapped, missing, extra or wrong (`cd ../bta` for `../beta`);
@@ -285,6 +301,12 @@ hands a line to another shell. What neosh adds is below.
   closing `"`, and in `$!` and `${!…}`. The expanded line is printed, then
   run, and is what history keeps; one naming no command says `event not
   found` (or `bad word specifier`, `substitution failed`) and runs nothing.
+
+- NSH-125: With `shopt -s histverify` (off by default, as in bash), a line
+  history expansion (NSH-24, NSH-32) changed is not printed and run: it
+  comes back at the prompt expanded, to edit, and Enter runs it (expanding
+  again, as bash does). History keeps what runs, not the line with `!`. In
+  navi mode it comes back as a question still.
 
 - NSH-32: After a history reference and its words, modifiers each after a
   `:` change what it names, as bash's do and in the order written: `h`
@@ -372,10 +394,22 @@ hands a line to another shell. What neosh adds is below.
   still runs, and is never written to the history file.
 - NSH-27: History is as long as bash's: `HISTSIZE` lines in the shell
   (↑, `history`, `!n`) and `HISTFILESIZE` in the history file, oldest
-  dropped first, both 500 when neither the environment nor `~/.neoshrc`
-  sets them, as bash's are. A value below zero, or not a number, keeps
-  everything; `HISTFILESIZE` is applied when the shell exits, a timestamp
-  line (`HISTTIMEFORMAT`) going with its command.
+  dropped first (their defaults are NSH-120's). A value below zero, or not
+  a number, keeps everything; `HISTFILESIZE` is applied when the shell
+  exits, a timestamp line (`HISTTIMEFORMAT`) going with its command.
+- NSH-120: An interactive neosh keeps history as zsh setups (Oh My Zsh) do:
+  `HISTSIZE` and `HISTFILESIZE` are 10000 and `HISTCONTROL` is `ignoreboth`
+  (zsh's `histignoredups` and `histignorespace`) when the environment does
+  not set them; `~/.neoshrc` setting them wins.
+- NSH-121: An interactive neosh writes each line to the history file at
+  the next prompt, as zsh's `incappendhistory`, under a lock, each once,
+  in bash's format, so a window closed or killed loses none; the line
+  `exit` runs is written at exit. A running session's own history is not
+  changed by other sessions'. With `NEOSH_SHARE_HISTORY=1` (or `on`),
+  history is shared as zsh's `sharehistory`: at each prompt the lines
+  other sessions appended since are read in too, before this session's
+  own, so ↑ and ^R find them and ↑ still gives this session's last line
+  first.
 - NSH-9: `?` alone turns navi mode on (NSH-54), and when the command just
   run failed, asks navi why, and how to fix it (NSH-20), first. With no `navi` on `$PATH`, a line
   for navi says so and how to install it, and runs nothing.
@@ -780,6 +814,25 @@ navi where it is; navi reads it only when the question needs it.
   commands, flags (`ls --colr` finds `--color`), and bash-completion's and
   carapace's candidates. The characters matched are marked in the menu.
   A word written from `~/` stays so.
+- NSH-126: The dim hint after the cursor is zsh-autosuggestions' with
+  `ZSH_AUTOSUGGEST_STRATEGY=(history completion)`: the newest history line
+  starting with what is typed; when there is none, and the cursor is at
+  the line's end, the rest of the last word when only one name starts
+  with it, or the longer start all such names share (as Tab's first
+  stage, NSH-98: in any case when typed in lower case). The names come
+  from neosh's own quick completer, never brush's completion,
+  bash-completion, `complete` or carapace: for the first word, commands
+  (PATH's programs, builtins, functions, aliases); for others, the files
+  and folders in the word's folder (relative, absolute or from `~/`),
+  folders with a `/`, hidden ones only for a word starting with `.`.
+  Folder listings are kept until the folder's modification time changes;
+  PATH's folders and the current one are read ahead at start. The disk is
+  only read on a worker, waited on for 5ms; past that there is no
+  completion hint for that keystroke, and a folder that took longer is
+  not read again in that session, so a keystroke never waits on a slow or
+  network folder. → takes it, as it takes history's. A line for navi gets
+  no completion hint. `NEOSH_SUGGEST=history` hints from history only,
+  `off` not at all.
 - NSH-99: `NEOSH_COMPLETION` in the environment or the rc: `bash` leaves
   carapace out (NSH-96, NSH-97), `off` bash-completion too (NSH-95); NSH-98
   holds either way. carapace is given up after half a second, so Tab
