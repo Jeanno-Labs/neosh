@@ -352,7 +352,7 @@ pub fn run(options: &Options, rc: &Path) -> i32 {
         if own {
             println!("{}", dim(&format!("· {} names its own plugins; they stay as they are.", tilde(rc))));
         } else {
-            // Yes, unless an earlier setup's block left the plugin out.
+            // Yes, unless an earlier setup's block named no plugins.
             let earlier = block(&before).map(|_| earlier_plugins(&before).unwrap_or_default());
             let taken = pick_plugins(earlier, options.yes);
             install_programs(&taken);
@@ -654,19 +654,18 @@ fn with_plugins(lines: &[String], names: &[String]) -> Vec<String> {
     out
 }
 
-/// NSH-78: each plugin neosh knows, with what it does, asked in turn; yes
-/// unless an earlier setup left it out; `yes` takes that without asking.
+/// NSH-78, NSH-134: the plugins neosh knows, each with what it does, then
+/// one question for all of them: yes unless an earlier setup's block named
+/// none; `yes` takes that without asking.
 fn pick_plugins(earlier: Option<Vec<String>>, yes: bool) -> Vec<String> {
-    let mut taken = Vec::new();
-    for crate::plugins::Known { name, project, what, .. } in crate::plugins::KNOWN {
-        let default = earlier.as_ref().is_none_or(|e| e.iter().any(|n| n == name));
-        println!("  {name}  {}", dim(&format!("{what} ({project})")));
-        let question = format!("Add {name}? {} ", if default { "[Y/n]" } else { "[y/N]" });
-        if if yes { default } else { yes_no(&question, default) } {
-            taken.push(name.to_string());
-        }
+    let known = crate::plugins::KNOWN;
+    let width = known.iter().map(|k| k.name.len()).max().unwrap_or(0);
+    for crate::plugins::Known { name, project, what, .. } in known {
+        println!("  {name:<width$}  {}", dim(&format!("{what} ({project})")));
     }
-    taken
+    let default = earlier.is_none_or(|e| !e.is_empty());
+    let question = format!("Add them? {} ", if default { "[Y/n]" } else { "[y/N]" });
+    if if yes { default } else { yes_no(&question, default) } { known.iter().map(|k| k.name.to_string()).collect() } else { Vec::new() }
 }
 
 /// NSH-113, NSH-130: the programs among the plugins taken, installed by

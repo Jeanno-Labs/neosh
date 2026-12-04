@@ -188,7 +188,7 @@ hands a line to another shell. What neosh adds is below.
 - NSH-103: Once answered, a question's list gives way to a blank line
   and one dim line, the question and its answer (`Which palette?
   glacier`), so the screen stays short; a yes or no question keeps its
-  line, `Add z? Yes`. A list taller than the terminal scrolls within it,
+  line, `Add them? Yes`. A list taller than the terminal scrolls within it,
   dim `↑ N more` and `↓ N more` lines where it is cut. While choosing, the terminal is in
   raw mode, the cursor hidden and long lines cut, not wrapped; all is
   put back after, also on a panic or ^C.
@@ -237,7 +237,16 @@ hands a line to another shell. What neosh adds is below.
   exits 2. (Amended by NSH-113: fzf is offered after z, yes the default;
   a program taken but not installed is installed with Homebrew, or a dim
   line says how. Amended by NSH-132: installed by the installer, also
-  when too old.)
+  when too old. Amended by NSH-134: one question for all of them.)
+- NSH-134: The plugins step asks once: it lists each plugin neosh knows
+  with what it does (`z    jump to folders you use often, as z proj
+  (rupa/z)`), then `Add them?  Yes  No` (`[Y/n]` typed, NSH-104). Yes puts
+  them all in the block (`plugins=(z fzf)`) and installs the programs they
+  need (NSH-113); no takes the line out. Yes is the default on a first
+  setup, and run again when the earlier block named any plugins; no when
+  it named none. `--yes` takes the default; `--setup --plugins '<names>'`
+  (or `''`) still chooses without asking; plugins named outside the block
+  skip the step (NSH-78).
 - NSH-79: (Struck: copying zsh's PATH and colours; NSH-81 finds neosh and navi.)
 - NSH-80: Setup's last step, and the installer's last question, is whether
   neosh is your login shell: the system's (`dscl` on macOS, `getent`

@@ -52,8 +52,8 @@ The first start offers setup (`neosh --setup` any time): how the prompt
 looks (neosh's own by default, your starship config, or a starship preset;
 starship draws them and is installed if missing), its colours
 (nine palettes, and the same colours for Terminal, iTerm2 or Ghostty, asked),
-the model navi answers with, your login shell, then suggested plugins such as
-z. It writes
+the model navi answers with (installing navi if it is missing), your login
+shell, then suggested plugins (z and fzf, added with one yes). It writes
 only between the `# >>> neosh setup >>>` markers in `~/.neoshrc`.
 
 ## Asking navi
