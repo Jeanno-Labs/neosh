@@ -46,7 +46,7 @@ it asks whether neosh should be your login shell (no unless you say yes).
 The first start offers setup (`neosh --setup` any time): how the prompt
 looks (neosh's own by default, or starship, installed if missing), its colours
 (nine palettes, and the same colours for Terminal, iTerm2 or Ghostty, asked),
-plugins such as z, the model navi answers with, then your login shell. It writes
+the model navi answers with, then your login shell; z is added too. It writes
 only between the `# >>> neosh setup >>>` markers in `~/.neoshrc`.
 
 ## Asking navi
