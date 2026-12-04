@@ -273,13 +273,14 @@ fn drain() {
 pub struct Asked {
     pub row: Option<usize>,
     drawn: usize,
+    inline: bool,
 }
 
 /// NSH-100: asks `title` until a row is taken (or, NSH-102, switching is
 /// done); `view` draws it, told first of a row to switch. ^C ends setup as
 /// it did before: neosh is interrupted.
 pub fn ask(title: &str, mut menu: Menu, inline: bool, view: &mut dyn FnMut(Option<usize>, &Menu) -> View) -> Asked {
-    let Some(raw) = Raw::on() else { return Asked { row: Some(menu.default), drawn: 0 } };
+    let Some(raw) = Raw::on() else { return Asked { row: Some(menu.default), drawn: 0, inline } };
     let mut drawn = 0;
     let mut top = 0;
     let mut switch = None;
@@ -320,27 +321,33 @@ pub fn ask(title: &str, mut menu: Menu, inline: bool, view: &mut dyn FnMut(Optio
         }
     };
     drop(raw);
-    Asked { row, drawn }
+    Asked { row, drawn, inline }
 }
 
-/// NSH-103: the question, once answered, as one dim line in place of its list.
+/// NSH-103: the question, once answered, as one dim line in place of its
+/// list, a blank line before it; a yes or no question's stays on its line.
 pub fn collapse(asked: &Asked, title: &str, answer: &str) {
     let up = if asked.drawn > 0 { format!("\r\x1b[{}A\x1b[J", asked.drawn) } else { String::new() };
-    out(&format!("{up}{}\n", dim(&format!("{title} {answer}"))));
+    let gap = if asked.inline { "" } else { "\n" };
+    out(&format!("{up}{gap}{}\n", dim(&format!("{title} {answer}"))));
 }
 
-/// NSH-100: the title, a hint, and the rows that fit, the chosen one marked `❯`.
+/// NSH-100: the title, the rows that fit, the chosen one marked `❯`, what
+/// is below them, and a dim hint last.
 fn list(title: &str, view: &View, menu: &Menu, top: &mut usize, height: usize) -> Vec<String> {
-    // NSH-103: a long list scrolls within the terminal.
-    let fits = height.saturating_sub(2 + view.footer.len()).max(3).min(view.rows.len());
+    let footer: Vec<String> = view.footer.iter().flat_map(|f| f.split('\n').map(String::from)).collect();
+    let len = view.rows.len();
+    // NSH-103: a list taller than the terminal scrolls, a line saying what is cut each side.
+    let fits = if len + 3 + footer.len() <= height { len } else { height.saturating_sub(5 + footer.len()).max(3).min(len) };
     if menu.selected < *top {
         *top = menu.selected;
     } else if menu.selected >= *top + fits {
         *top = menu.selected + 1 - fits;
     }
-    let hint = if menu.many { "↑↓ to move, Space to switch, Enter when done" } else { "↑↓ to move, Enter to choose" };
-    let more = if fits < view.rows.len() { format!(" {}/{}", menu.selected + 1, view.rows.len()) } else { String::new() };
-    let mut lines = vec![format!("{title}  {}", dim(&format!("{hint}{more}")))];
+    let mut lines = vec![title.to_string()];
+    if *top > 0 {
+        lines.push(format!("  {}", dim(&format!("↑ {} more", *top))));
+    }
     let width = view.rows.iter().map(|r| r.label.chars().count()).max().unwrap_or(0);
     let theme = Theme::of_process();
     for (i, row) in view.rows.iter().enumerate().skip(*top).take(fits) {
@@ -354,7 +361,12 @@ fn list(title: &str, view: &View, menu: &Menu, top: &mut usize, height: usize) -
             lines.push(format!("  {label}{extra}"));
         }
     }
-    lines.extend(view.footer.iter().flat_map(|f| f.split('\n').map(String::from)));
+    if *top + fits < len {
+        lines.push(format!("  {}", dim(&format!("↓ {} more", len - *top - fits))));
+    }
+    lines.extend(footer);
+    let hint = if menu.many { "↑↓ to move, Space to switch, Enter or Esc to finish" } else { "↑↓ to move, Enter to choose, Esc to take the default" };
+    lines.push(format!("  {}", dim(hint)));
     lines
 }
 
@@ -454,15 +466,19 @@ mod tests {
         let view = View { rows, footer: vec!["below".into()] };
         let mut menu = Menu::new(10, 0);
         let mut top = 0;
-        let shown = |lines: Vec<String>| lines.iter().filter(|l| l.contains("row")).count();
-        assert_eq!(shown(list("t", &view, &menu, &mut top, 40)), 10);
-        // 8 lines: the title, five rows, the footer, one spare.
-        assert_eq!(shown(list("t", &view, &menu, &mut top, 8)), 5);
+        let shown = |lines: &[String]| lines.iter().filter(|l| l.contains("row")).count();
+        let all = list("t", &view, &menu, &mut top, 40);
+        assert_eq!((shown(&all), all.len()), (10, 13));
+        assert!(all[0] == "t" && all[12].contains("Esc to take the default") && all[11] == "below", "{all:?}");
+        // 8 lines: the title, three rows, what is cut, the footer, the hint.
+        let lines = list("t", &view, &menu, &mut top, 8);
+        assert_eq!(shown(&lines), 3);
+        assert!(lines[4].contains("↓ 7 more") && !lines.iter().any(|l| l.contains('↑') && l.contains("more")), "{lines:?}");
         menu.key(Key::Up);
         let lines = list("t", &view, &menu, &mut top, 8);
-        assert_eq!(top, 5);
-        assert!(lines.iter().any(|l| l.contains("row10") && l.contains('❯')) && !lines.iter().any(|l| l.contains("row5 ")), "{lines:?}");
-        assert!(lines[0].contains("10/10") && lines.last().is_some_and(|l| l == "below"), "{lines:?}");
+        assert_eq!(top, 7);
+        assert!(lines[1].contains("↑ 7 more") && lines.iter().any(|l| l.contains("row10") && l.contains('❯')), "{lines:?}");
+        assert!(lines.len() <= 8 && !lines.iter().any(|l| l.contains("more") && l.contains("↓ ")), "{lines:?}");
     }
 
     // NSH-102

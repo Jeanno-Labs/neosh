@@ -597,8 +597,9 @@ fn setup_s_questions_are_chosen_with_the_arrow_keys() {
     // Ocean chosen first, then glacier, highlighted in its own colour.
     assert!(raw.contains("ESC[1;38;5;73m❯ ESC[0mESC[1;38;5;73m 1  ocean"), "{raw}");
     assert!(raw.contains("ESC[1;38;5;110m❯ ESC[0mESC[1;38;5;110m 3  glacier"), "{raw}");
-    // The title and ten rows go; the answer is left.
-    assert!(raw.contains("ESC[11AESC[JESC[2mWhich palette? glacierESC[0m"), "{raw}");
+    // The title, ten rows and the hint go; the answer is left, after a blank line.
+    assert!(raw.contains("ESC[2m↑↓ to move, Enter to choose, Esc to take the defaultESC[0m"), "{raw}");
+    assert!(raw.contains("ESC[12AESC[J\nESC[2mWhich palette? glacierESC[0m"), "{raw}");
     assert!(raw.contains("ESC[1AESC[JESC[2mWrite it? NoESC[0m"), "{raw}");
     // The cursor is hidden while choosing, and back after.
     assert!(raw.contains("ESC[?25lESC[?7l") && raw.contains("ESC[?7hESC[?25h"), "{raw}");

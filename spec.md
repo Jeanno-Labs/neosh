@@ -97,7 +97,9 @@ hands a line to another shell. What neosh adds is below.
   and drawn bold in the palette's selection colour (reversed with
   `NEOSH_THEME=ansi`, bold and reversed with `NO_COLOR`), the others
   starting with two spaces; a row keeps what follows it (a dim
-  description, the prompt drawn in a palette). Up and Down (also `k`
+  description, the prompt drawn in a palette), and last a dim hint,
+  `↑↓ to move, Enter to choose, Esc to take the default`, as navi's
+  setup draws its lists, which run inside neosh's. Up and Down (also `k`
   and `j`, ^P and ^N) move, wrapping; Enter takes the row chosen; Esc
   takes the one chosen first, what Enter alone gave before. These are:
   whether to set up now (Yes, Later, Never), the look, the palette (each
@@ -114,11 +116,12 @@ hands a line to another shell. What neosh adds is below.
 - NSH-102: `my own`'s parts (NSH-74) are such a list, each marked `[x]`
   or `[ ]`, the prompt shown below as it changes: Space switches the
   part chosen, numbers switch theirs (`2 6⏎`, as before), and Enter or
-  Esc ends.
-- NSH-103: Once answered, a question's list gives way to one dim line,
-  the question and its answer (`Which palette? glacier`), so the screen
-  stays short. A list taller than the terminal scrolls within it, the
-  hint saying which row of how many. While choosing, the terminal is in
+  Esc ends (its hint: `Space to switch, Enter or Esc to finish`).
+- NSH-103: Once answered, a question's list gives way to a blank line
+  and one dim line, the question and its answer (`Which palette?
+  glacier`), so the screen stays short; a yes or no question keeps its
+  line, `Add z? Yes`. A list taller than the terminal scrolls within it,
+  dim `↑ N more` and `↓ N more` lines where it is cut. While choosing, the terminal is in
   raw mode, the cursor hidden and long lines cut, not wrapped; all is
   put back after, also on a panic or ^C.
 - NSH-104: With no terminal on stdin or stdout, `TERM=dumb` or
