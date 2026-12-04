@@ -108,7 +108,7 @@ pub fn parse(args: &[String]) -> Result<Options, String> {
 /// NSH-47: offered when an interactive neosh starts with no `~/.neoshrc`.
 pub fn offer(rc: &Path) {
     println!("{}", bold("Welcome to neosh."));
-    println!("Start a line with ? to ask navi anything. Setup takes a minute: how the prompt\nlooks, its colours, plugins, the model that answers ?, and your login shell.");
+    println!("Start a line with ? to ask navi anything. Setup takes a minute: how the prompt\nlooks, its colours, plugins, the model navi answers ? with, and your login shell.");
     match ask("Set neosh up now? [Y]es, [l]ater, [n]ever: ").as_str() {
         "" | "y" | "yes" => {
             let _ = run(&Options { at_start: true, ..Options::default() }, rc);
@@ -322,7 +322,7 @@ pub fn run(options: &Options, rc: &Path) -> i32 {
     }
     // NSH-48: the model navi answers with, by navi's own setup.
     if steps {
-        head("The model that answers ?");
+        head("navi, which answers ?");
         match find("navi") {
             // navi's setup says itself when it leaves no model answering (SET-29).
             Some(navi) => {

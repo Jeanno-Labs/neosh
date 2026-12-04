@@ -549,7 +549,7 @@ fn setup_with_every_default_is_done_and_says_how_to_begin() {
     let at = |s: &str| screen.find(s).unwrap_or_else(|| panic!("{s} not in {screen}"));
     assert!(at("Step 1 of 5 · How the prompt looks") < at("Step 2 of 5 · Colours"), "{screen}");
     assert!(at("Step 2 of 5") < at("Step 3 of 5 · Plugins"), "{screen}");
-    assert!(at("Step 3 of 5") < at("Step 4 of 5 · The model"), "{screen}");
+    assert!(at("Step 3 of 5") < at("Step 4 of 5 · navi, which answers ?"), "{screen}");
     assert!(at("Step 4 of 5") < at("Step 5 of 5 · Your login shell"), "{screen}");
     // NSH-92: each palette shown, Ocean first.
     assert!(at(" 1  ocean") < at(" 9  retro") && at(" 9  retro") < at("10  ansi"), "{screen}");

@@ -88,7 +88,7 @@ navi's manual, `navi setup` and `navi usage`. This manual covers the shell.
   the markers, setup leaves them alone.
   It then installs bash-completion@2 and carapace with Homebrew when missing, without
   asking (see Tab completion).
-- Step 4 of 5, the model: runs `navi setup` to choose the model that answers `?`. With no
+- Step 4 of 5, navi: runs `navi setup`, which asks once for the model that answers `?`. With no
   `navi` on `$PATH`, it says how to install navi and goes on.
 - Step 5 of 5, your login shell: whether terminals should start neosh. No unless you say
   yes; if neosh already is your login shell, it says so and asks nothing.
