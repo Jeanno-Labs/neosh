@@ -1164,3 +1164,39 @@ fn fzf_missing_is_installed_with_homebrew() {
     // Set in the rc, it is kept; no rg, so no defaults.
     assert!(screen.contains("[mine]"), "{screen}");
 }
+
+// NSH-113, NSH-114: the real fzf, when installed: ^R at the first prompt
+// finds the newest line and leaves the cursor at its end, `$?` stays, ^T
+// pastes a path, Alt-C goes to a folder; in emacs and vi's insert mode.
+#[test]
+fn the_real_fzf_s_keys_work() {
+    let Some(fzf) = std::env::var_os("PATH").and_then(|p| std::env::split_paths(&p).map(|d| d.join("fzf")).find(|f| f.is_file())) else {
+        eprintln!("no fzf on PATH; skipped");
+        return;
+    };
+    for rc in ["plugins=(fzf)\n", "plugins=(fzf)\nset -o vi\n"] {
+        let home = Home::new("realfzf");
+        std::os::unix::fs::symlink(&fzf, home.0.join("bin/fzf")).unwrap();
+        std::fs::write(home.0.join(".neoshrc"), rc).unwrap();
+        std::fs::write(home.0.join(".neosh_history"), "echo first-command\ngit status\necho unique-marker-42\n").unwrap();
+        std::fs::create_dir_all(home.0.join("work/proj/alpha")).unwrap();
+        std::fs::create_dir_all(home.0.join("work/proj/beta")).unwrap();
+        std::fs::write(home.0.join("work/proj/alpha/target.txt"), "found-me\n").unwrap();
+        let screen = home.run(&[
+            "@type \x12", "@type unique", "", "@type  more", "",
+            "false", "@type \x12", "@esc", "@wait 1", "echo \"st=$?\"",
+            "@type cat \x14", "@type target", "", "",
+            "@type \x1bc", "@type beta", "", "pwd",
+            "exit",
+        ], &[]);
+        let lines: Vec<&str> = screen.lines().map(str::trim).collect();
+        // ^R: the newest line, found, the cursor at its end; nothing echoed.
+        assert!(lines.contains(&"unique-marker-42 more"), "{rc}: {screen}");
+        assert!(!lines.contains(&"echo unique-marker-42"), "{rc}: {screen}");
+        // A key's command leaves `$?` as it was.
+        assert!(lines.contains(&"st=1"), "{rc}: {screen}");
+        // ^T and Alt-C.
+        assert!(lines.contains(&"found-me"), "{rc}: {screen}");
+        assert!(lines.iter().any(|l| l.ends_with("/work/proj/beta")) && screen.contains("~/work/proj/beta ❯"), "{rc}: {screen}");
+    }
+}

@@ -1,7 +1,7 @@
 # brush-interactive, as neosh uses it
 
 This is [brush-interactive](https://github.com/reubeno/brush) 0.4.0 from
-crates.io (MIT, see LICENSE), with nine changes. The first: `src/reedline/validator.rs`
+crates.io (MIT, see LICENSE), with ten changes. The first: `src/reedline/validator.rs`
 takes a hook, `set_completes`, that neosh uses to say a line for navi is
 complete even when bash would read it as unfinished (`?what's wrong`, whose
 `'` opens a quote). Without it, Enter on such a line waits for more input. The same check
@@ -55,5 +55,12 @@ A ninth, `src/input_backend.rs` and `src/reedline/prompt.rs`:
 mode shows it (starship's `❮`, NSH-107). Reedline draws the part both
 share as the prompt and the rest as its mode indicator, so a change of
 mode changes only the end.
+
+A tenth, `src/interactive_shell.rs`: a command bound to a key (`bind -x`)
+runs as in bash (NSH-114): `READLINE_LINE` and `READLINE_POINT` are set
+for an empty line too, a `READLINE_POINT` set to `0x7fffffff` (fzf) is
+read as a number and kept within the line, `$?` is left as it was, and
+`running_bound_command()` tells neosh's `fc` that no typed line is the
+newest in history.
 
 To move to a newer brush, copy the new crate here and make the same changes.

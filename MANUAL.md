@@ -357,7 +357,8 @@ installed, neosh sets `FZF_DEFAULT_COMMAND='rg --files'` and
 - `preexec` and `preexec_functions` run before each line the shell runs (not lines for
   navi), given the line as typed.
 - `PROMPT_COMMAND`, `trap DEBUG` and `bind -x` work, so zoxide, fzf and direnv work with
-  their bash setup. starship's (`eval "$(starship init bash)"`) is taken over by neosh,
+  their bash setup. A `bind -x` command gets `READLINE_LINE` and `READLINE_POINT` and leaves
+  `$?` as it was, as in bash. starship's (`eval "$(starship init bash)"`) is taken over by neosh,
   which draws starship itself (see The prompt).
 
 ## History

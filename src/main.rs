@@ -11,6 +11,7 @@ mod complete;
 mod dots;
 mod editing;
 mod errors;
+mod fc;
 mod fg;
 mod histctl;
 mod histsize;
@@ -174,6 +175,8 @@ async fn run(args: Args) -> Result<u8, ShellError> {
     cd::install(&mut shell);
     // NSH-63: a job `fg` brings back and that ends there is not reported Done.
     fg::install(&mut shell);
+    // NSH-114: `fc -l` in a command bound to a key lists the newest line too.
+    fc::install(&mut shell);
     // NSH-88: `set -o vi` and `-o emacs` turn each other off.
     editing::install(&mut shell);
     let shell: ShellRef<errors::Extensions> = std::sync::Arc::new(tokio::sync::Mutex::new(shell));

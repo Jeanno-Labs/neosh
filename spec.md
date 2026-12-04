@@ -732,6 +732,13 @@ navi where it is; navi reads it only when the question needs it.
   goes to the folder at once, as zsh's does, so it is not left in
   history; the same for `eval "$(fzf --bash)"` in `~/.neoshrc`. The line
   editor exists before the startup files run, so `bind` in them binds.
+- NSH-114: A command bound to a key (`bind -x`) runs as in bash: it gets
+  `READLINE_LINE` and `READLINE_POINT` even for an empty line (`''` and
+  0); a `READLINE_POINT` it sets is read as bash reads a number (fzf's
+  `0x7fffffff`, the end) and kept within the line; `$?` after it is what
+  it was before; and `fc -l` in it lists history to the newest line, as
+  no line typed is running (brush's leaves the newest out). So fzf's ^R
+  finds the newest command, at the first prompt too.
 - NSH-71: An alias runs as bash runs it: its text is put in place of the
   word before the line is parsed, so a redirect, pipe, quote or `;` in it
   works (`alias z='_z 2>&1'`), only an unquoted word where a command goes
