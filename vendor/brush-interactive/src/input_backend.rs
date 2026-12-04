@@ -51,4 +51,7 @@ pub struct InteractivePrompt {
     /// neosh: the prompt a line is left with once entered (as powerlevel10k's
     /// transient prompt), with no alternate side; `None` leaves it as it is.
     pub transient_prompt: Option<String>,
+    /// neosh: the prompt in vi's normal mode (NSH-107), when it differs;
+    /// what it shares with `prompt` is drawn once, the rest by the mode.
+    pub vi_normal_prompt: Option<String>,
 }

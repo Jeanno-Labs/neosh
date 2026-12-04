@@ -21,6 +21,7 @@ mod profiles;
 mod prompt;
 mod record;
 mod setup;
+mod starship;
 mod term;
 
 use std::io::{IsTerminal as _, Write as _};
@@ -34,7 +35,7 @@ use brush_interactive::{InputBackend, InteractivePrompt, ReadResult, ShellError,
 
 const USAGE: &str = "\
 usage: neosh [-l] [--norc] [-c '<commands>' [name [args…]] | <script> [args…]]
-       neosh --setup [--look starship|neosh | --prompt '<parts>'] [--plugins '<names>'] [--yes]
+       neosh --setup [--look neosh|starship | --preset <name>] [--theme <name>] [--plugins '<names>'] [--yes]
 
 neosh is a bash-compatible shell with navi inside: start a line with ? to
 ask navi, or write a sentence that is not a command.
@@ -42,8 +43,8 @@ ask navi, or write a sentence that is not a command.
   -c COMMANDS  run the commands and exit with the last one's status
   -l, --login  read ~/.profile first, as a login shell does
   --norc       do not read ~/.neoshrc
-  --setup      choose the prompt's look (starship, neosh's own, your pick of
-               its parts), plugins (z), navi's model, the login shell
+  --setup      choose the prompt's look (neosh's own or your starship
+               config), its colours, navi's model, the login shell, plugins
   --version    say which neosh this is";
 
 /// What the command line asked for (NSH-1).
@@ -226,6 +227,25 @@ async fn run(args: Args) -> Result<u8, ShellError> {
     // NSH-66: what `plugins=(…)` in the rc names, once the rc has run.
     if interactive && !args.norc {
         plugins::load(&mut *shell.lock().await).await;
+    }
+    // NSH-108: `starship init bash` (or a PS1 of starship's) in the rc:
+    // neosh draws starship itself, with starship's own config.
+    if interactive {
+        let mut s = shell.lock().await;
+        let by_init = s.func_mut("starship_precmd").is_some();
+        if by_init || s.env_str("PS1").is_some_and(|p| starship::is_starship_ps1(&p)) {
+            if by_init {
+                let params = s.default_exec_params();
+                let _ = s.run_string(starship::UNDO_INIT.to_string(), &brush_core::SourceInfo::from("neosh"), &params).await;
+                if let Some(ps0) = s.env_str("PS0").map(|p| p.replace(starship::PS0_TIMER, "")) {
+                    s.env_mut().set_global("PS0", brush_core::ShellVariable::new(ps0))?;
+                }
+            }
+            s.env_mut().set_global("PS1", brush_core::ShellVariable::new(prompt::DEFAULT_PS1))?;
+            if s.env_str("NEOSH_STARSHIP").is_none() {
+                s.env_mut().set_global("NEOSH_STARSHIP", brush_core::ShellVariable::new("yours"))?;
+            }
+        }
     }
     // NSH-95: bash-completion's definitions, once the rc and plugins have run.
     if interactive {
@@ -489,37 +509,8 @@ impl<IB: InputBackend> InputBackend for WithNavi<IB> {
                     self.suggested = Some(format!("?{line}"));
                 }
             }
-            // NSH-12: drawn by neosh while PS1 is still its own.
-            let ours = guard.as_ref().filter(|s| s.env_str("PS1").as_deref() == Some(prompt::DEFAULT_PS1)).map(|s| {
-                let dir = s.working_dir().to_path_buf();
-                let home = std::env::var_os("HOME").map(PathBuf::from);
-                // NSH-73: the parts NEOSH_PROMPT names, read at each prompt.
-                let (show, _) = prompt::shown(s.env_str("NEOSH_PROMPT").as_deref());
-                let user = s.env_str("USER").map(|u| u.into_owned()).unwrap_or_default();
-                let host = s.env_str("HOSTNAME").map(|h| h.split('.').next().unwrap_or_default().to_string()).unwrap_or_default();
-                let clock = if show.contains(&"time") { prompt::clock() } else { String::new() };
-                let branch = if show.contains(&"branch") { prompt::branch(&dir) } else { None };
-                prompt::render(&prompt::Parts {
-                    show: &show,
-                    user: &user,
-                    host: &host,
-                    clock: &clock,
-                    colors: &prompt::colors(s.env_str("NEOSH_PROMPT_COLORS").as_deref(), Theme::of_shell(s)).0,
-                    theme: Theme::of_shell(s),
-                    // NSH-93: pills drawn as NEOSH_PROMPT_STYLE says, or as the terminal can.
-                    style: prompt::Style::from_setting(s.env_str("NEOSH_PROMPT_STYLE").as_deref(), s.env_str("TERM_PROGRAM").as_deref() == Some("ghostty")),
-                    width: crossterm::terminal::size().ok().map(|(columns, _)| usize::from(columns)),
-                    dir: &dir,
-                    home: home.as_deref(),
-                    // NSH-22: asked only inside a repository.
-                    changed: branch.is_some()
-                        && s.find_first_executable_in_path("git").is_some_and(|git| prompt::changed(&git, &dir, std::time::Duration::from_millis(200))),
-                    branch,
-                    status: s.last_exit_status(),
-                    took: self.took,
-                    root: s.env_str("EUID").as_deref() == Some("0"),
-                })
-            });
+            // NSH-105, NSH-110: drawn by starship, or simply without it, while PS1 is still neosh's.
+            let ours = guard.as_ref().filter(|s| s.env_str("PS1").as_deref() == Some(prompt::DEFAULT_PS1)).map(|s| ours(s, self.took));
             // NSH-18: the title and directory, for the window and new tabs.
             let told = guard.as_ref().filter(|s| term::wanted(s.env_str("TERM").as_deref())).map(|s| {
                 let dir = s.working_dir().to_path_buf();
@@ -528,10 +519,10 @@ impl<IB: InputBackend> InputBackend for WithNavi<IB> {
                 format!("{}{}", term::title(&prompt::tilde(&dir, home.as_deref())), term::directory(&host, &dir))
             });
             let theme = guard.as_deref().map_or_else(Theme::of_process, Theme::of_shell);
-            // NSH-93: neosh's own has a right side, and leaves a line run with its last line.
+            // NSH-105: starship's has a right side, and leaves a line run with its `❯`.
             let again = match ours {
-                Some(p) => InteractivePrompt { prompt: p.left, alt_side_prompt: p.right, continuation_prompt: prompt.continuation_prompt.clone(), transient_prompt: Some(p.transient) },
-                None => InteractivePrompt { prompt: composed, alt_side_prompt: prompt.alt_side_prompt.clone(), continuation_prompt: prompt.continuation_prompt.clone(), transient_prompt: None },
+                Some(p) => InteractivePrompt { continuation_prompt: prompt.continuation_prompt.clone(), ..p },
+                None => InteractivePrompt { prompt: composed, alt_side_prompt: prompt.alt_side_prompt.clone(), continuation_prompt: prompt.continuation_prompt.clone(), transient_prompt: None, vi_normal_prompt: None },
             };
             let titled = guard.as_ref().is_some_and(|s| term::wanted(s.env_str("TERM").as_deref()));
             drop(guard.take());
@@ -550,7 +541,7 @@ impl<IB: InputBackend> InputBackend for WithNavi<IB> {
             let again = if in_mode {
                 let mark = theme.paint(Role::Navi).paint("?");
                 let transient = again.transient_prompt.as_deref().map(|t| navi_prompt(t, &mark));
-                InteractivePrompt { prompt: navi_prompt(&again.prompt, &mark), transient_prompt: transient, ..again }
+                InteractivePrompt { prompt: navi_prompt(&again.prompt, &mark), transient_prompt: transient, vi_normal_prompt: None, ..again }
             } else {
                 again
             };
@@ -860,6 +851,60 @@ fn brought_back<SE: brush_core::ShellExtensions>(shell: &mut brush_core::Shell<S
         _ => return None,
     };
     shell.jobs_mut().resolve_job_spec(&spec).map(|j| j.id)
+}
+
+/// NSH-105: neosh's prompt: starship's, run as `starship init bash` would
+/// run it, with neosh's config for the palette (NSH-106) or, with
+/// `NEOSH_STARSHIP=yours`, starship's own; NSH-110: without starship, or
+/// when it does not answer in time, a simple line of text.
+fn ours<SE: brush_core::ShellExtensions>(s: &brush_core::Shell<SE>, took: Option<Duration>) -> InteractivePrompt {
+    let dir = s.working_dir().to_path_buf();
+    let theme = Theme::of_shell(s);
+    let home = s.env_str("HOME").map(|h| PathBuf::from(h.as_ref())).or_else(|| std::env::var_os("HOME").map(PathBuf::from));
+    let status = i32::from(s.last_exit_status());
+    let mut drawn = InteractivePrompt { prompt: String::new(), alt_side_prompt: String::new(), continuation_prompt: String::new(), transient_prompt: None, vi_normal_prompt: None };
+    if let Some(bin) = s.find_first_executable_in_path("starship") {
+        let yours = s.env_str("NEOSH_STARSHIP").is_some_and(|v| v.trim().eq_ignore_ascii_case("yours"));
+        let config = match (yours, &home) {
+            (false, Some(home)) => {
+                let xdg = s.env_str("XDG_CONFIG_HOME").map(|x| PathBuf::from(x.as_ref())).filter(|x| x.is_absolute());
+                let ghostty = s.env_str("TERM_PROGRAM").as_deref() == Some("ghostty") || s.env_str("GHOSTTY_RESOURCES_DIR").is_some();
+                let look = starship::Style::from_setting(s.env_str("NEOSH_PROMPT_STYLE").as_deref(), ghostty);
+                starship::ensure(&starship::dir(home, xdg.as_deref()), theme, look).ok()
+            }
+            _ => None,
+        };
+        let env = s.env().iter_exported().filter(|(_, v)| v.value().is_set()).map(|(k, v)| (k.clone(), v.value().to_cow_str(s).into_owned())).collect();
+        let ask = starship::Ask {
+            bin: &bin,
+            config: config.as_deref(),
+            dir: &dir,
+            env,
+            status,
+            pipestatus: s.last_pipeline_statuses().iter().map(|&p| i32::from(p)).collect(),
+            took,
+            jobs: s.jobs().jobs.len(),
+            width: crossterm::terminal::size().map_or(80, |(columns, _)| columns),
+            vi: s.options().vi_mode,
+        };
+        // neosh's config, wanted and not written, is no prompt to draw.
+        if (yours || config.is_some())
+            && let Some(d) = starship::draw(&ask, Duration::from_secs(1))
+        {
+            // NSH-90: `NO_COLOR` is no colours, whatever the config says.
+            let plain = |t: String| if theme == Theme::Plain { starship::strip_ansi(&t) } else { t };
+            drawn.prompt = plain(d.left);
+            drawn.alt_side_prompt = plain(d.right);
+            drawn.transient_prompt = Some(plain(d.transient));
+            drawn.vi_normal_prompt = d.normal.map(plain);
+            return drawn;
+        }
+    }
+    let branch = prompt::branch(&dir);
+    // NSH-22: asked only inside a repository.
+    let changed = branch.is_some() && s.find_first_executable_in_path("git").is_some_and(|git| prompt::changed(&git, &dir, Duration::from_millis(200)));
+    drawn.prompt = prompt::simple(theme, &dir, home.as_deref(), branch.as_deref(), changed, status, s.env_str("EUID").as_deref() == Some("0"));
+    drawn
 }
 
 /// NSH-33: zsh's hooks, as zsh and bash-preexec run them: the `name`

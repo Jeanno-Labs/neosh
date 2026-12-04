@@ -2,7 +2,7 @@
 //! navi answers with, the login shell and plugins, in the terminal,
 //! written to `~/.neoshrc` between markers.
 
-use crate::picker::{self, Menu, Row, View};
+use crate::picker::{self, Menu, Row};
 use brush_interactive::theme::{DEFAULT, PALETTES, Palette, Theme};
 use std::io::{BufRead as _, IsTerminal as _, Write as _};
 use std::path::{Path, PathBuf};
@@ -16,14 +16,14 @@ const INSTALL_NAVI: &str = "curl -fsSL https://raw.githubusercontent.com/Jeanno-
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Look {
+    /// NSH-106: starship with neosh's config.
     Neosh,
-    /// NSH-77: starship's prompt.
+    /// NSH-77: starship with its own config (yours, or a preset).
     Starship,
 }
 
-/// NSH-77: the line that makes starship neosh's prompt.
-/// Guarded, so a neosh with no starship draws its own.
-const STARSHIP_INIT: &str = "command -v starship >/dev/null && eval \"$(starship init bash)\"";
+/// NSH-77: the line that has starship draw with its own config.
+const YOURS: &str = "NEOSH_STARSHIP=yours";
 
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Options {
@@ -31,10 +31,6 @@ pub struct Options {
     pub yes: bool,
     /// Offered as neosh starts, so what is written counts at once.
     pub at_start: bool,
-    /// NSH-75: the parts of neosh's own prompt, from `--prompt`.
-    pub parts: Option<String>,
-    /// NSH-76: their colours, from `--colors`.
-    pub colors: Option<String>,
     /// NSH-77: starship's preset, from `--preset`.
     pub preset: Option<String>,
     /// NSH-78: the plugins, from `--plugins`.
@@ -57,17 +53,8 @@ pub fn parse(args: &[String]) -> Result<Options, String> {
                     other => return Err(format!("--look takes starship or neosh, not {}", other.unwrap_or("nothing"))),
                 })
             }
-            // NSH-75: neosh's own look, with these parts.
-            "--prompt" => {
-                let words = args.next().ok_or("--prompt takes the parts to show, as 'dir branch time'")?;
-                let (shown, unknown) = crate::prompt::shown(Some(words));
-                if let Some(word) = unknown.first() {
-                    let known: Vec<&str> = crate::prompt::PARTS.iter().map(|(p, _)| *p).collect();
-                    return Err(format!("--prompt: {word} is not a part (parts: {})", known.join(" ")));
-                }
-                options.parts = Some(shown.join(" "));
-                options.look = Some(Look::Neosh);
-            }
+            // NSH-111: neosh's prompt is starship's; its parts are a config's.
+            "--prompt" | "--colors" => return Err(format!("{a} is gone: starship draws neosh's prompt now; change it in a starship config (neosh --setup, your starship config)")),
             // NSH-78
             "--plugins" => {
                 let words = args.next().ok_or("--plugins takes the plugins to load, as 'z' ('' for none)")?;
@@ -77,15 +64,6 @@ pub fn parse(args: &[String]) -> Result<Options, String> {
                     return Err(format!("--plugins: {name} is not a plugin neosh knows (known: {})", known.join(" ")));
                 }
                 options.plugins = Some(names);
-            }
-            // NSH-76
-            "--colors" => {
-                let words = args.next().ok_or("--colors takes part=colour words, as 'dir=green branch=yellow'")?;
-                if let Some(word) = crate::prompt::colors(Some(words), Theme::of_process()).1.first() {
-                    return Err(format!("--colors: {word} is not part=colour (a colour is a name, bright-<name>, 0-255, #rrggbb, bold, dim, italic, underline or none)"));
-                }
-                options.colors = Some(words.to_string());
-                options.look = Some(Look::Neosh);
             }
             // NSH-92
             "--theme" => {
@@ -139,7 +117,7 @@ const OWN_LOOK: &str = "# neosh's own look; `neosh --setup` changes it.";
 pub fn run(options: &Options, rc: &Path) -> i32 {
     let terminal = std::io::stdin().is_terminal() && std::io::stdout().is_terminal();
     if !terminal && !((options.look.is_some() || options.theme.is_some()) && options.yes) {
-        eprintln!("neosh: --setup asks its questions on a terminal; without one, give --look starship|neosh (or --prompt '<parts>', or --theme <name>) and --yes");
+        eprintln!("neosh: --setup asks its questions on a terminal; without one, give --look neosh|starship (or --theme <name>) and --yes");
         return 1;
     }
     // Every step is asked unless the look or the palette was given (NSH-51, NSH-92).
@@ -153,72 +131,64 @@ pub fn run(options: &Options, rc: &Path) -> i32 {
         step.set(step.get() + 1);
         println!("\n{}", bold(&format!("Step {} of {total} · {title}", step.get())));
     };
-    // NSH-49: the look, neosh's own the default (NSH-93).
-    let looks = [
-        ("neosh's own", "directory and branch; a failure, time taken, user@host and the time on the right"),
-        ("my own", "neosh's, with the parts and colours you pick"),
-        ("starship", "themes and icons, drawn by starship"),
-    ];
+    // NSH-49: the look: neosh's own the default (NSH-106), your starship
+    // config when there is one, or a starship preset (NSH-77).
+    let config = starship_config();
+    let mut looks = vec![("neosh's own", "drawn by starship: directory and branch; a failure, time taken, user@host and the time on the right".to_string())];
+    if config.exists() {
+        looks.push(("your starship config", format!("{}, as starship draws it in your other shells", tilde(&config))));
+    }
+    looks.push(("a starship preset", "one of starship's themes, written to starship's config".to_string()));
     let plain = picker::plain();
     if steps {
         head("How the prompt looks");
         if plain {
             for (i, (name, what)) in looks.iter().enumerate() {
-                println!("  {}  {name:<11}  {}", i + 1, dim(what));
+                println!("  {}  {name:<20}  {}", i + 1, dim(what));
             }
         }
     }
-    let mut parts = options.parts.clone();
-    let mut colors = options.colors.clone();
     let mut preset = options.preset.clone();
-    let choice = match () {
-        () if !steps => String::new(),
-        () if plain => ask("Choose [1]: "),
+    let chosen = match () {
+        () if !steps => 0,
+        () if plain => ask("Choose [1]: ").parse::<usize>().ok().and_then(|n| n.checked_sub(1)).filter(|n| *n < looks.len()).unwrap_or(0),
         () => {
             let rows: Vec<Row> = looks.iter().enumerate().map(|(i, (name, what))| row(&format!("{}  {name}", i + 1), &dim(what), name)).collect();
-            (picker::choose("Which look?", &rows, Menu::new(3, 0).numbered(1), &mut |_| Vec::new()) + 1).to_string()
+            picker::choose("Which look?", &rows, Menu::new(rows.len(), 0).numbered(1), &mut |_| Vec::new())
         }
     };
-    let mut look = options.look.unwrap_or_else(|| match choice.as_str() {
-        "2" if steps => {
-            let picked = pick(&setting_in(&before, "NEOSH_PROMPT").unwrap_or_else(|| crate::prompt::DEFAULT_PARTS.into()), terminal);
-            colors = pick_colors(&picked, setting_in(&before, "NEOSH_PROMPT_COLORS"), terminal);
-            parts = Some(picked);
-            Look::Neosh
+    let picked = looks[chosen].0;
+    let mut look = options.look.unwrap_or(if picked == "neosh's own" { Look::Neosh } else { Look::Starship });
+    // NSH-105: starship draws every look, installed if need be; its preset, if one is wanted.
+    let starship = match find("starship").or_else(|| if steps { install_starship() } else { None }) {
+        None if look == Look::Starship && !steps => {
+            println!("starship draws this prompt and is not installed. Install it, then run neosh --setup again:");
+            println!("  brew install starship\n  {}", dim(&format!("or: {INSTALL_STARSHIP}")));
+            return if options.yes { 1 } else { 0 };
         }
-        "3" if steps => Look::Starship,
-        _ => Look::Neosh,
-    });
-    // NSH-77: starship, installed if need be, and the preset that becomes its config.
-    let starship = if look == Look::Starship {
-        match find("starship").or_else(|| if steps { install_starship() } else { None }) {
-            None if !steps => {
-                println!("starship draws this prompt and is not installed. Install it, then run neosh --setup again:");
-                println!("  brew install starship\n  {}", dim(&format!("or: {INSTALL_STARSHIP}")));
-                return if options.yes { 1 } else { 0 };
-            }
-            None => {
-                println!("{}", dim("· neosh's own look for now; run neosh --setup once starship is installed."));
+        None => {
+            if look == Look::Starship {
                 look = Look::Neosh;
-                None
+                println!("{}", dim("· neosh's own look for now; run neosh --setup once starship is installed."));
+            } else if !steps {
+                println!("{}", dim("· starship draws neosh's prompt and is not installed; until it is, the prompt is a line of text: brew install starship"));
             }
-            Some(bin) => {
-                if steps {
-                    preset = pick_preset(&bin, terminal);
-                    // NSH-84: the font its icons are drawn from.
-                    nerd_font(preset.as_deref());
-                }
-                if let Some(name) = &preset {
-                    if !presets(&bin).contains(name) {
-                        eprintln!("neosh: {name} is not one of starship's presets ({})", presets(&bin).join(", "));
-                        return 2;
-                    }
-                }
-                Some(bin)
-            }
+            None
         }
-    } else {
-        None
+        Some(bin) => {
+            if steps && picked == "a starship preset" {
+                preset = pick_preset(&bin, terminal);
+                // NSH-84: the font its icons are drawn from.
+                nerd_font(preset.as_deref());
+            }
+            if let Some(name) = &preset
+                && !presets(&bin).contains(name)
+            {
+                eprintln!("neosh: {name} is not one of starship's presets ({})", presets(&bin).join(", "));
+                return 2;
+            }
+            Some(bin)
+        }
     };
     // NSH-93: round pills where a Nerd Font is known to be in use.
     let mut round = if steps && look == Look::Neosh { pill_font() } else { false };
@@ -228,7 +198,7 @@ pub fn run(options: &Options, rc: &Path) -> i32 {
         Some(name) => Some(name.clone()),
         None if steps => {
             head("Colours");
-            let chosen = pick_theme(earlier_theme.as_deref(), round, terminal);
+            let chosen = pick_theme(earlier_theme.as_deref(), round, terminal, starship.as_deref());
             // NSH-94: the terminal's own colours to match.
             let font = has_nerd_font(std::env::var_os("HOME").map(PathBuf::from).as_deref()).then_some(NERD_FONT.0);
             if terminal_profile(Palette::named(&chosen).unwrap_or(DEFAULT), font, options.yes) && font.is_some() {
@@ -265,32 +235,20 @@ pub fn run(options: &Options, rc: &Path) -> i32 {
             let kept: Vec<String> = block(&before).unwrap_or_default().iter().filter(|l| !l.trim().starts_with("NEOSH_THEME=")).map(|l| (*l).to_string()).collect();
             if kept.is_empty() { vec![OWN_LOOK.to_string()] } else { kept }
         }
-        // NSH-74: the parts, unless they are the default ones.
         Look::Neosh => {
             let mut lines = vec![OWN_LOOK.to_string()];
-            if let Some(p) = parts.filter(|p| p != crate::prompt::DEFAULT_PARTS) {
-                lines.push(format!("NEOSH_PROMPT={}", quote(&p)));
-            }
-            // NSH-76: the colours, unless they are the default ones.
-            if let Some(c) = colors.filter(|c| !c.trim().is_empty()) {
-                lines.push(format!("NEOSH_PROMPT_COLORS={}", quote(c.trim())));
-            }
             // NSH-93: round pills, where neosh would not know a Nerd Font is there.
             if let Some(style) = style.filter(|s| !(s == "round" && std::env::var("TERM_PROGRAM").is_ok_and(|t| t == "ghostty"))) {
                 lines.push(format!("NEOSH_PROMPT_STYLE={style}"));
             }
             lines
         }
-        Look::Starship => {
-            let mut lines = Vec::new();
-            // Installed where PATH does not look (~/.local/bin): put it there.
-            if let Some(dir) = starship.as_ref().and_then(|b| b.parent()).filter(|_| find("starship").is_none()) {
-                lines.push(format!("export PATH={}:\"$PATH\"", quote(&dir.display().to_string())));
-            }
-            lines.push(STARSHIP_INIT.to_string());
-            lines
-        }
+        Look::Starship => vec![YOURS.to_string()],
     };
+    // Installed where PATH does not look (~/.local/bin): put it there.
+    if let Some(dir) = starship.as_ref().and_then(|b| b.parent()).filter(|_| find("starship").is_none() && !theme_only) {
+        lines.insert(usize::from(look == Look::Neosh), format!("export PATH={}:\"$PATH\"", quote(&dir.display().to_string())));
+    }
     if let Some(names) = plugins.filter(|_| !theme_only) {
         lines = with_plugins(&lines, &names);
     }
@@ -302,7 +260,7 @@ pub fn run(options: &Options, rc: &Path) -> i32 {
     let after = with_block(&before, &lines);
     let earlier = block(&before).is_some_and(|b| b.iter().any(|l| l.trim() != OWN_LOOK && !l.trim().is_empty()));
     // NSH-77: the preset goes in starship's config, the one before kept beside it.
-    let config = starship.as_ref().and(preset.as_ref()).map(|name| (name.clone(), starship_config()));
+    let config = starship.as_ref().and(preset.as_ref()).map(|name| (name.clone(), config));
     if let Some((name, path)) = &config {
         let kept = if path.exists() { format!(" (the one there now is kept as {}.bak)", tilde(path)) } else { String::new() };
         println!("{} becomes starship's preset {name}{kept}.", tilde(path));
@@ -638,117 +596,11 @@ fn setting_in(rc: &str, name: &str) -> Option<String> {
     block(rc)?.iter().find_map(|l| l.trim().strip_prefix(prefix.as_str())).map(|v| v.trim_matches(['\'', '"']).to_string())
 }
 
-/// NSH-74: the parts of neosh's own prompt, picked by number with the prompt
-/// shown as it would be after each change; the parts picked.
-fn pick(start: &str, terminal: bool) -> String {
-    use crate::prompt::{PARTS, RIGHT, shown};
-    let mut on: Vec<&str> = shown(Some(start)).0.into_iter().filter(|p| *p != RIGHT).collect();
-    let after = || format!("  {}", dim("After a command that failed and took 12s:"));
-    if !picker::plain() {
-        // NSH-102: the parts in a list, switched by Space or their numbers.
-        let title = "Which parts?";
-        let asked = picker::ask(title, Menu::new(PARTS.len(), 0).numbered(1).many(), false, &mut |switch, _| {
-            if let Some(part) = switch.and_then(|i| PARTS.get(i)) {
-                switch_part(&mut on, part.0);
-            }
-            let rows = PARTS.iter().enumerate().map(|(i, (part, what))| {
-                let mark = if on.contains(part) { "[x]" } else { "[ ]" };
-                row(&format!("{:>2} {mark} {part:<8}", i + 1), &dim(what), "")
-            });
-            let spec = arranged(&on);
-            View { rows: rows.collect(), footer: vec![String::new(), after(), preview(&shown(Some(&spec)).0, None, terminal)] }
-        });
-        let spec = arranged(&on);
-        picker::collapse(&asked, title, &spec);
-        return spec;
-    }
-    println!("\nType numbers to switch parts on or off ({}), Enter when done.", dim("as 2 6"));
-    loop {
-        for (i, (part, what)) in PARTS.iter().enumerate() {
-            let mark = if on.contains(part) { "[x]" } else { "[ ]" };
-            println!("  {:>2} {mark} {part:<8} {}", i + 1, dim(what));
-        }
-        let spec = arranged(&on);
-        let preview = preview(&shown(Some(&spec)).0, None, terminal);
-        println!("\n{}\n{preview}\n", after());
-        let answer = ask("Switch [Enter: done]: ");
-        if answer.is_empty() {
-            return spec;
-        }
-        for word in answer.split([' ', ',']).filter(|w| !w.is_empty()) {
-            match word.parse::<usize>().ok().and_then(|n| PARTS.get(n.wrapping_sub(1))) {
-                Some((part, _)) => switch_part(&mut on, part),
-                None => println!("{}", dim(&format!("· {word} is not one of the numbers"))),
-            }
-        }
-    }
-}
-
-/// NSH-74: `part` switched on or off; the whole directory or its last folder, not both.
-fn switch_part(on: &mut Vec<&'static str>, part: &'static str) {
-    match on.iter().position(|p| *p == part) {
-        Some(at) => {
-            on.remove(at);
-        }
-        None => {
-            on.push(part);
-            let other = match part { "dir" => Some("folder"), "folder" => Some("dir"), _ => None };
-            on.retain(|p| Some(*p) != other);
-        }
-    }
-}
-
-/// NSH-74, NSH-93: the parts on, in setup's order: the directory and branch
-/// on the left, the rest on the right.
-fn arranged(on: &[&str]) -> String {
-    use crate::prompt::PARTS;
-    let left_side = |p: &str| ["dir", "folder", "branch", "newline"].contains(&p);
-    let side = |left: bool| PARTS.iter().map(|(p, _)| *p).filter(|p| on.contains(p) && left_side(p) == left).collect::<Vec<_>>().join(" ");
-    let (left, right) = (side(true), side(false));
-    if right.is_empty() { left } else { format!("{left} | {right}").trim().to_string() }
-}
-
-/// NSH-74: neosh's own prompt with these parts and colours, as after a
-/// command that failed and took 12s, in the directory setup runs in.
-fn preview(show: &[&str], colors: Option<&str>, terminal: bool) -> String {
-    let theme = if terminal { Theme::of_process() } else { Theme::Plain };
-    sample(show, colors, theme, style(false), 1).shown(width())
-}
-
 /// NSH-93: the pills' style here: `NEOSH_PROMPT_STYLE`, else round in Ghostty or when `round`.
-fn style(round: bool) -> crate::prompt::Style {
+fn style(round: bool) -> crate::starship::Style {
     let app = std::env::var("TERM_PROGRAM").unwrap_or_default();
     let ghostty = in_ghostty(&app, std::env::var_os("GHOSTTY_RESOURCES_DIR").is_some());
-    crate::prompt::Style::from_setting(std::env::var("NEOSH_PROMPT_STYLE").ok().as_deref(), round || ghostty)
-}
-
-fn width() -> usize {
-    crossterm::terminal::size().map_or(80, |(w, _)| usize::from(w))
-}
-
-/// neosh's own prompt here, drawn so.
-fn sample(show: &[&str], colors: Option<&str>, theme: Theme, style: crate::prompt::Style, status: u8) -> crate::prompt::Prompt {
-    use crate::prompt::{Parts, branch, clock, render};
-    let dir = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("/"));
-    let home = std::env::var_os("HOME").map(PathBuf::from);
-    let user = std::env::var("USER").unwrap_or_else(|_| "you".into());
-    render(&Parts {
-        show,
-        user: &user,
-        host: &hostname(),
-        clock: &clock(),
-        colors: &crate::prompt::colors(colors, theme).0,
-        theme,
-        style,
-        width: None,
-        dir: &dir,
-        home: home.as_deref(),
-        branch: Some(branch(&dir).unwrap_or_else(|| "main".into())),
-        changed: false,
-        status,
-        took: (status != 0).then(|| std::time::Duration::from_secs(12)),
-        root: false,
-    })
+    crate::starship::Style::from_setting(std::env::var("NEOSH_PROMPT_STYLE").ok().as_deref(), round || ghostty)
 }
 
 /// NSH-92: the palettes' names, then `ansi`.
@@ -756,26 +608,65 @@ fn palette_names() -> Vec<String> {
     PALETTES.iter().map(|p| p.name.to_string()).chain(["ansi".to_string()]).collect()
 }
 
+/// NSH-112: the first line of neosh's prompt in each theme, as starship
+/// draws it with that theme's config (status 0, in the directory setup
+/// runs in); as neosh draws it without starship (NSH-110).
+fn previews(bin: Option<&Path>, themes: &[Theme], look: crate::starship::Style) -> Vec<String> {
+    use crate::starship::{Ask, dir, draw_all, ensure, strip_ansi};
+    let here = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("/"));
+    let home = std::env::var_os("HOME").map(PathBuf::from);
+    let xdg = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).filter(|x| x.is_absolute());
+    let configs: Vec<Option<PathBuf>> = themes.iter().map(|t| home.as_deref().and_then(|h| ensure(&dir(h, xdg.as_deref()), *t, look).ok())).collect();
+    let drawn = match bin {
+        Some(bin) => {
+            let env: Vec<(String, String)> = std::env::vars().collect();
+            let asks: Vec<Ask> = configs
+                .iter()
+                .flatten()
+                .map(|config| Ask { bin, config: Some(config), dir: &here, env: env.clone(), status: 0, pipestatus: Vec::new(), took: None, jobs: 0, width: 200, vi: false })
+                .collect();
+            let mut drawn = draw_all(&asks, std::time::Duration::from_secs(2)).into_iter();
+            configs.iter().map(|c| c.as_ref().and_then(|_| drawn.next().flatten())).collect()
+        }
+        None => vec![None; themes.len()],
+    };
+    themes
+        .iter()
+        .zip(drawn)
+        .map(|(theme, d)| match d {
+            Some(d) => {
+                let line = format!("{} {}", d.left.split('\n').next().unwrap_or_default(), d.right);
+                if *theme == Theme::Plain { strip_ansi(&line) } else { line }
+            }
+            None => {
+                let branch = crate::prompt::branch(&here);
+                crate::prompt::simple(*theme, &here, home.as_deref(), branch.as_deref(), false, 0, false).trim_end().to_string()
+            }
+        })
+        .collect()
+}
+
 /// NSH-92: picks a palette by number (or name), each shown as a prompt
-/// drawn in it; Enter keeps an earlier setup's, else Ocean.
-fn pick_theme(earlier: Option<&str>, round: bool, terminal: bool) -> String {
+/// drawn in it (NSH-112); Enter keeps an earlier setup's, else Ocean.
+fn pick_theme(earlier: Option<&str>, round: bool, terminal: bool, starship: Option<&Path>) -> String {
     let names = palette_names();
     let start = earlier.and_then(|e| names.iter().position(|n| n.eq_ignore_ascii_case(e))).unwrap_or(0);
     let true_color = std::env::var("COLORTERM").is_ok_and(|c| c == "truecolor" || c == "24bit");
     println!("  {}", dim("The prompt, highlighting, completions and navi's ?, in one of these:"));
-    let show = ["dir", "branch", "newline", "|", "user", "host", "time"];
-    let mut rows = Vec::new();
-    for (i, name) in names.iter().enumerate() {
-        let theme = match Palette::named(name) {
+    let themes: Vec<Theme> = names
+        .iter()
+        .map(|name| match Palette::named(name) {
             _ if !terminal || std::env::var_os("NO_COLOR").is_some() => Theme::Plain,
             Some(palette) => Theme::Palette { palette, true_color },
             None => Theme::Ansi,
-        };
-        let drawn = sample(&show, None, theme, style(round), 0);
-        let line = drawn.left.split('\n').next().unwrap_or_default().to_string();
+        })
+        .collect();
+    let shown = previews(starship, &themes, style(round));
+    let mut rows = Vec::new();
+    for (i, ((name, theme), line)) in names.iter().zip(&themes).zip(shown).enumerate() {
         let what = if name == "ansi" { format!("  {}", dim("your terminal's own colours")) } else { String::new() };
         // NSH-100: each palette chosen is highlighted in its own selection colour.
-        rows.push(Row { paint: Some(picker::selection(theme)), ..row(&format!("{:>2}  {name:<9}", i + 1), &format!("{line} {}{what}", drawn.right), name) });
+        rows.push(Row { paint: Some(picker::selection(*theme)), ..row(&format!("{:>2}  {name:<9}", i + 1), &format!("{line}{what}"), name) });
     }
     if !picker::plain() {
         let at = picker::choose("Which palette?", &rows, Menu::new(names.len(), start).numbered(1), &mut |_| Vec::new());
@@ -899,41 +790,6 @@ fn write(path: &Path, text: &str) -> std::io::Result<()> {
     std::fs::write(path, text)
 }
 
-/// NSH-76: the colours of the parts picked, typed as `part=colour` with the
-/// prompt shown again each time; `None` keeps neosh's.
-fn pick_colors(parts: &str, start: Option<String>, terminal: bool) -> Option<String> {
-    let show = crate::prompt::shown(Some(parts)).0;
-    let mut colors = start;
-    println!(
-        "\nColours: type part=colour to change one ({}), none for no colours, default for neosh's; Enter when done.",
-        dim("as dir=green branch=bright-yellow,bold time=#888888")
-    );
-    loop {
-        println!("\n{}\n", preview(&show, colors.as_deref(), terminal));
-        let answer = ask("Colours [Enter: done]: ");
-        match answer.as_str() {
-            "" => return colors,
-            "default" => colors = None,
-            "none" => colors = Some("none".into()),
-            _ => {
-                let (_, wrong) = crate::prompt::colors(Some(&answer), Theme::of_process());
-                if let Some(word) = wrong.first() {
-                    println!("{}", dim(&format!("· {word} is not part=colour: a colour is a name, bright-<name>, 0-255, #rrggbb, bold, dim, italic, underline or none")));
-                    continue;
-                }
-                // Later words win over earlier ones for the same part.
-                let mut all: Vec<String> = colors.filter(|c| c != "none").map(|c| c.split_whitespace().map(String::from).collect()).unwrap_or_default();
-                for word in answer.split_whitespace() {
-                    let part = word.split('=').next().unwrap_or_default();
-                    all.retain(|w| w.split('=').next() != Some(part));
-                    all.push(word.to_string());
-                }
-                colors = Some(all.join(" "));
-            }
-        }
-    }
-}
-
 /// NSH-77: starship's presets, as `starship preset --list` names them.
 fn presets(bin: &Path) -> Vec<String> {
     Command::new(bin)
@@ -1036,17 +892,6 @@ fn write_preset(bin: &Path, name: &str, path: &Path) -> std::io::Result<()> {
 
 fn strip_ansi(s: &str) -> String {
     regex::Regex::new("\x1b\\[[0-9;]*m").map(|r| r.replace_all(s, "").into_owned()).unwrap_or_else(|_| s.to_string())
-}
-
-/// This computer's short name.
-fn hostname() -> String {
-    let mut buf = [0u8; 256];
-    // SAFETY: gethostname writes at most the length given.
-    if unsafe { libc::gethostname(buf.as_mut_ptr().cast(), buf.len()) } != 0 {
-        return "host".into();
-    }
-    let end = buf.iter().position(|&b| b == 0).unwrap_or(buf.len());
-    String::from_utf8_lossy(&buf[..end]).split('.').next().unwrap_or("host").to_string()
 }
 
 /// The lines between setup's markers, when there are markers.
@@ -1213,12 +1058,10 @@ mod tests {
         assert!(args(&["--look", "zsh"]).is_err());
         assert_eq!(args(&[]), Ok(Options::default()));
         assert!(args(&["--look", "fish"]).is_err());
-        // NSH-75
-        let o = args(&["--prompt", "time dir user", "--yes"]).unwrap();
-        assert_eq!((o.look, o.parts.as_deref()), (Some(Look::Neosh), Some("time dir user")));
-        assert!(args(&["--prompt", "dir sparkles"]).unwrap_err().contains("sparkles is not a part"));
-        // NSH-76, NSH-77
-        assert_eq!(args(&["--colors", "dir=red"]).unwrap().colors.as_deref(), Some("dir=red"));
+        // NSH-111
+        assert!(args(&["--prompt", "time dir user"]).unwrap_err().contains("--prompt is gone: starship draws neosh's prompt now"));
+        assert!(args(&["--colors", "dir=red"]).unwrap_err().starts_with("--colors is gone"));
+        // NSH-77
         let o = args(&["--preset", "tokyo-night"]).unwrap();
         assert_eq!((o.look, o.preset.as_deref()), (Some(Look::Starship), Some("tokyo-night")));
         assert_eq!(args(&["--look", "starship"]).unwrap().look, Some(Look::Starship));
@@ -1227,15 +1070,6 @@ mod tests {
         assert_eq!(args(&["--theme", "Dusk"]).unwrap().theme.as_deref(), Some("dusk"));
         assert_eq!(args(&["--theme", "ansi"]).unwrap().theme.as_deref(), Some("ansi"));
         assert!(args(&["--theme", "neon"]).unwrap_err().contains("neon is not a palette (ocean aurora glacier sage desert dusk sakura lavender retro ansi)"));
-    }
-
-    // NSH-74, NSH-93
-    #[test]
-    fn my_own_parts_go_on_their_sides() {
-        assert_eq!(arranged(&["time", "dir", "newline", "branch", "status", "took", "user", "host"]), crate::prompt::DEFAULT_PARTS);
-        assert_eq!(arranged(&["folder", "time"]), "folder | time");
-        assert_eq!(arranged(&["time"]), "| time");
-        assert_eq!(arranged(&["dir"]), "dir");
     }
 
     #[test]

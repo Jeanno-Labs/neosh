@@ -60,7 +60,7 @@ fn setup_without_a_terminal_needs_every_choice() {
     let home = Home::new("noterm");
     let out = home.neosh(&["--setup"]);
     assert_eq!(out.status.code(), Some(1));
-    assert!(String::from_utf8_lossy(&out.stderr).contains("--look starship|neosh (or --prompt '<parts>', or --theme <name>) and --yes"), "{out:?}");
+    assert!(String::from_utf8_lossy(&out.stderr).contains("--look neosh|starship (or --theme <name>) and --yes"), "{out:?}");
     assert_eq!(home.neosh(&["--setup", "--look", "fish"]).status.code(), Some(2));
     assert!(!home.0.join(".neoshrc").exists());
 }
@@ -74,30 +74,28 @@ fn a_script_that_is_not_there_is_said_as_bash_says_it() {
     assert_eq!(String::from_utf8_lossy(&out.stderr), "neosh: setup: No such file or directory\n");
 }
 
-// NSH-73, NSH-75
+// NSH-111: the prompt's parts and colours are starship's to say now.
 #[test]
-fn the_prompt_s_parts_are_chosen_without_questions() {
+fn the_prompt_s_parts_and_colours_are_gone() {
     let home = Home::new("parts");
-    let out = home.neosh(&["--setup", "--prompt", "time folder", "--yes"]);
-    assert!(out.status.success(), "{out:?}");
-    assert!(home.rc().contains("NEOSH_PROMPT='time folder'"), "{}", home.rc());
-    let bad = home.neosh(&["--setup", "--prompt", "folder sparkles", "--yes"]);
-    assert_eq!(bad.status.code(), Some(2));
-    assert!(String::from_utf8_lossy(&bad.stderr).contains("sparkles is not a part"), "{bad:?}");
-    // The default parts write only the choice.
-    assert!(home.neosh(&["--setup", "--prompt", "dir branch newline | status took user host time", "--yes"]).status.success());
-    assert!(!home.rc().contains("NEOSH_PROMPT"), "{}", home.rc());
+    for args in [["--prompt", "time folder"], ["--colors", "dir=green"]] {
+        let out = home.neosh(&["--setup", args[0], args[1], "--yes"]);
+        assert_eq!(out.status.code(), Some(2), "{out:?}");
+        let said = String::from_utf8_lossy(&out.stderr);
+        assert!(said.contains(&format!("{} is gone: starship draws neosh's prompt now", args[0])), "{out:?}");
+    }
+    assert!(!home.0.join(".neoshrc").exists());
 }
 
 // NSH-92: the palette alone, the rest of the block kept.
 #[test]
 fn the_palette_is_chosen_without_questions() {
     let home = Home::new("theme");
-    assert!(home.neosh(&["--setup", "--prompt", "dir | time", "--plugins", "z", "--yes"]).status.success());
+    assert!(home.neosh(&["--setup", "--look", "neosh", "--plugins", "z", "--yes"]).status.success());
     let out = home.neosh(&["--setup", "--theme", "dusk", "--yes"]);
     assert!(out.status.success(), "{out:?}");
     let rc = home.rc();
-    assert!(rc.contains("NEOSH_THEME=dusk") && rc.contains("NEOSH_PROMPT='dir | time'") && rc.contains("plugins=(z)"), "{rc}");
+    assert!(rc.contains("NEOSH_THEME=dusk") && rc.contains("neosh's own look") && rc.contains("plugins=(z)"), "{rc}");
     // Again: one NEOSH_THEME, the new one; Ocean, the default, writes none.
     assert!(home.neosh(&["--setup", "--theme", "retro", "--yes"]).status.success());
     assert_eq!(home.rc().matches("NEOSH_THEME=").count(), 1, "{}", home.rc());
@@ -112,19 +110,7 @@ fn the_palette_is_chosen_without_questions() {
     assert!(String::from_utf8_lossy(&bad.stderr).contains("neon is not a palette (ocean aurora glacier sage desert dusk sakura lavender retro ansi)"), "{bad:?}");
 }
 
-// NSH-76
-#[test]
-fn the_prompt_s_colours_are_chosen_without_questions() {
-    let home = Home::new("colors");
-    let out = home.neosh(&["--setup", "--prompt", "dir time", "--colors", "dir=green time=#888888", "--yes"]);
-    assert!(out.status.success(), "{out:?}");
-    assert!(home.rc().contains("NEOSH_PROMPT_COLORS='dir=green time=#888888'"), "{}", home.rc());
-    let bad = home.neosh(&["--setup", "--colors", "dir=sparkly", "--yes"]);
-    assert_eq!(bad.status.code(), Some(2));
-    assert!(String::from_utf8_lossy(&bad.stderr).contains("dir=sparkly is not part=colour"), "{bad:?}");
-}
-
-// NSH-77
+// NSH-77, NSH-106, NSH-108
 #[test]
 fn starship_and_a_preset_are_written_the_config_before_kept() {
     let home = Home::new("starship");
@@ -133,12 +119,18 @@ fn starship_and_a_preset_are_written_the_config_before_kept() {
     std::fs::write(home.0.join(".config/starship.toml"), "# mine\n").unwrap();
     let out = home.neosh_with_path(&["--setup", "--preset", "tokyo-night", "--yes"], &path);
     assert!(out.status.success(), "{out:?}");
-    assert!(home.rc().contains("command -v starship >/dev/null && eval \"$(starship init bash)\""), "{}", home.rc());
+    assert!(home.rc().contains("NEOSH_STARSHIP=yours"), "{}", home.rc());
     assert_eq!(std::fs::read_to_string(home.0.join(".config/starship.toml")).unwrap(), "format = \"tokyo\"\n");
     assert_eq!(std::fs::read_to_string(home.0.join(".config/starship.toml.bak")).unwrap(), "# mine\n");
     let bad = home.neosh_with_path(&["--setup", "--preset", "nope", "--yes"], &path);
     assert_eq!(bad.status.code(), Some(2));
     assert!(String::from_utf8_lossy(&bad.stderr).contains("nope is not one of starship's presets (pure-preset, tokyo-night)"), "{bad:?}");
+    // neosh's own look leaves starship's config alone, and yours is kept.
+    assert!(home.neosh_with_path(&["--setup", "--look", "neosh", "--yes"], &path).status.success());
+    assert!(!home.rc().contains("NEOSH_STARSHIP"), "{}", home.rc());
+    assert!(home.neosh_with_path(&["--setup", "--look", "starship", "--yes"], &path).status.success());
+    assert!(home.rc().contains("NEOSH_STARSHIP=yours"), "{}", home.rc());
+    assert_eq!(std::fs::read_to_string(home.0.join(".config/starship.toml")).unwrap(), "format = \"tokyo\"\n");
     // Without starship, it says how to install it.
     let none = home.neosh(&["--setup", "--look", "starship", "--yes"]);
     assert_eq!(none.status.code(), Some(1));
@@ -152,9 +144,11 @@ fn plugins_are_chosen_without_questions_and_kept_when_not_asked() {
     let out = home.neosh(&["--setup", "--look", "neosh", "--plugins", "z", "--yes"]);
     assert!(out.status.success(), "{out:?}");
     assert!(home.rc().contains("plugins=(z)"), "{}", home.rc());
+    // NSH-110: no starship is said, and how to install it.
+    assert!(String::from_utf8_lossy(&out.stdout).contains("until it is, the prompt is a line of text: brew install starship"), "{out:?}");
     // Not asked: an earlier setup's plugins stay.
-    assert!(home.neosh(&["--setup", "--prompt", "dir time", "--yes"]).status.success());
-    assert!(home.rc().contains("plugins=(z)") && home.rc().contains("NEOSH_PROMPT='dir time'"), "{}", home.rc());
+    assert!(home.neosh(&["--setup", "--look", "neosh", "--theme", "dusk", "--yes"]).status.success());
+    assert!(home.rc().contains("plugins=(z)") && home.rc().contains("NEOSH_THEME=dusk"), "{}", home.rc());
     assert!(home.neosh(&["--setup", "--look", "neosh", "--plugins", "", "--yes"]).status.success());
     assert!(!home.rc().contains("plugins="), "{}", home.rc());
     let bad = home.neosh(&["--setup", "--look", "neosh", "--plugins", "nosuch", "--yes"]);

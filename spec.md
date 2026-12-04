@@ -72,8 +72,10 @@ hands a line to another shell. What neosh adds is below.
 - NSH-48: The model step runs `navi setup` (SET-1 to SET-29) and goes on
   when it is done. With no `navi` on `$PATH` it says navi is what answers
   `?` and how to install it, and goes on.
-- NSH-49: The look step offers neosh's own look (the default, NSH-93),
-  neosh's with the parts you pick (NSH-74), or starship (NSH-77).
+- NSH-49: The look step offers neosh's own look (the default, NSH-106),
+  your starship config when there is one (NSH-109), or a starship preset
+  (NSH-77). (Amended by NSH-111: `my own`, neosh's with the parts you
+  pick, is gone.)
 - NSH-50: What setup would write is shown first and written only on yes,
   into `~/.neoshrc` between `# >>> neosh setup >>>` and
   `# <<< neosh setup <<<`, replacing what an earlier setup wrote there and
@@ -116,10 +118,7 @@ hands a line to another shell. What neosh adds is below.
   asked on its line as `Yes  No`, the default chosen first: Left and
   Right or Up and Down switch, `y` and `n` answer at once, Enter takes
   the one chosen.
-- NSH-102: `my own`'s parts (NSH-74) are such a list, each marked `[x]`
-  or `[ ]`, the prompt shown below as it changes: Space switches the
-  part chosen, numbers switch theirs (`2 6⏎`, as before), and Enter or
-  Esc ends (its hint: `Space to switch, Enter or Esc to finish`).
+- NSH-102: (Struck by NSH-111: `my own`'s parts as a list switched on and off.)
 - NSH-103: Once answered, a question's list gives way to a blank line
   and one dim line, the question and its answer (`Which palette?
   glacier`), so the screen stays short; a yes or no question keeps its
@@ -130,63 +129,31 @@ hands a line to another shell. What neosh adds is below.
 - NSH-104: With no terminal on stdin or stdout, `TERM=dumb` or
   `NEOSH_SETUP_PLAIN=1`, setup asks by typed lines as before the
   pickers (`Choose [1]:`, `[Y/n]`). `--yes` asks nothing, as before.
-  `my own`'s colours (NSH-76) are typed as `part=colour` either way.
-- NSH-51: `neosh --setup --look starship` or `--look neosh` makes the look choice
+- NSH-51: `neosh --setup --look starship` (your starship config, NSH-109) or `--look neosh` makes the look choice
   and skips the colour, model, login shell and plugin steps, keeping the
   palette and plugins an earlier setup chose; with `--yes` it also writes without
   asking, so it runs without a terminal.
-- NSH-73: `NEOSH_PROMPT` names the parts neosh's own prompt shows, read at
-  each prompt, so setting it at the prompt shows at once: `user`, `host`
-  (together `user@host`), `dir` (the directory, `~` for home) or `folder`
-  (only its last folder), `branch` (NSH-12, NSH-22), `took` (NSH-15),
-  `status` (a failed one), `time` (`03:02:41 PM`), and `newline` (the `❯`
-  on a line of its own). They show in the order named; those after a `|`
-  on the right (NSH-93). A word that is not a part is ignored. Unset, it
-  is `dir branch newline | status took user host time`. `❯` (`#` as root)
-  always ends the prompt.
-  It is neosh's own prompt's: a `PS1` set by the rc or the environment
-  replaces that prompt, and `NEOSH_PROMPT` with it.
-- NSH-74: The look step offers a choice, `my own`: the parts are
-  listed, numbered and marked on or off (starting from what an earlier
-  setup chose), with the prompt shown below as it would be after a
-  command that failed and took 12s. Typing numbers switches those parts,
-  and the list and prompt are shown again; `dir` and `folder` exclude each
-  other. Enter ends it (on a terminal, a picker: NSH-102). The parts
-  picked go in the list's order, the directory, branch and `newline` on
-  the left and the rest on the right.
-  What is written (NSH-50) is the comment for neosh's own look and
-  `NEOSH_PROMPT='…'`, unless the parts are the default ones.
-- NSH-75: `neosh --setup --prompt '<parts>'` chooses neosh's own look with
-  those parts, as `--look` does (NSH-51); a word that is not a part says
-  so, naming the parts, and exits 2.
-- NSH-76: `NEOSH_PROMPT_COLORS` gives parts of neosh's own prompt their
-  colour, as `part=style` words (`dir=green branch=bright-yellow,bold`):
-  a style is a colour's name, `bright-<name>`, a number up to 255,
-  `#rrggbb` (at the theme's depth, NSH-90), `bold`, `dim`, `italic`,
-  `underline`, several joined by `,`, or `none`; `none` alone is no
-  colours and no pills. The colour is the pill's (NSH-93), or the text's
-  in the `text` style. The parts not named keep the palette's.
-  `NO_COLOR` still means none. After the parts, setup's `my own` asks for colours the same way,
-  showing the prompt again after each answer (a wrong word is said and
-  asked again); Enter keeps them, `default` goes back to neosh's.
-  `--setup --colors '<words>'` sets them without questions; a wrong word
-  says so and exits 2.
-- NSH-77: The look step's third choice is starship, which draws the prompt, with themes and icons, as it does in bash: setup
-  writes `command -v starship >/dev/null && eval "$(starship init bash)"`,
-  so a neosh with no starship draws its own prompt. Its presets are listed by number, each
+- NSH-73: (Struck by NSH-111: `NEOSH_PROMPT`, the parts neosh's own prompt showed; starship's config says them now.)
+- NSH-74: (Struck by NSH-111: setup's `my own`, the prompt's parts picked.)
+- NSH-75: (Struck by NSH-111: `neosh --setup --prompt '<parts>'`.)
+- NSH-76: (Struck by NSH-111: `NEOSH_PROMPT_COLORS` and `--setup --colors`; the colours are a starship config's.)
+- NSH-77: The look step's last choice is a starship preset, starship's
+  themes and icons. Its presets are listed by number, each
   shown as starship draws it (after a command that failed and took 12s);
   0 keeps the config there is, or starship's own. A preset taken is
   written to starship's config (`$STARSHIP_CONFIG`, or
   `~/.config/starship.toml`), the file there kept beside it as `.bak`,
-  said before asking (NSH-50). Chosen with no starship on `$PATH`, setup
-  installs it without asking: `brew install starship` when there is
+  said before asking (NSH-50), and the block gets `NEOSH_STARSHIP=yours`
+  (NSH-109). With no starship on `$PATH`, setup installs it without
+  asking, whatever the look (NSH-105): `brew install starship` when there is
   Homebrew, else starship's installer into `~/.local/bin` (`--yes`, no
   sudo), putting that folder on `PATH` in the block when `PATH` lacks it.
   If that fails it says how to install starship and takes neosh's own
   look instead. `--look starship` with no
   starship says how to install it, writes nothing and exits 1. `--setup --look starship` and
   `--preset <name>` choose it without questions; a preset starship does
-  not have says so, naming them, and exits 2.
+  not have says so, naming them, and exits 2. (Amended by NSH-108: setup
+  no longer writes `starship init bash`; neosh runs starship itself.)
 - NSH-78: Setup's last step, `Suggested plugins`, offers each plugin
   neosh knows by name (NSH-69, today z) with what it does (`z: jump to
   folders you use often, as z proj`), asked yes or no (NSH-101), yes the
@@ -201,8 +168,7 @@ hands a line to another shell. What neosh adds is below.
   says so and asks nothing. `--setup --plugins '<names>'` chooses them
   without questions (`''` for none), keeping an earlier setup's when not
   given; a name neosh does not know says so, naming those it knows, and
-  exits 2. When neosh knows more than one plugin, the step can become
-  one picker that switches several on and off (NSH-102).
+  exits 2.
 - NSH-79: (Struck: copying zsh's PATH and colours; NSH-81 finds neosh and navi.)
 - NSH-80: Setup's last step, and the installer's last question, is whether
   neosh is your login shell: the system's (`dscl` on macOS, `getent`
@@ -533,7 +499,8 @@ navi where it is; navi reads it only when the question needs it.
 
 ## The prompt
 
-- NSH-10: The prompt is the directory, `~` for home, and `❯` (`#` as root, NSH-93),
+- NSH-10: The prompt is the directory, `~` for home, and `❯`, drawn by
+  starship (NSH-105) or, without it, as a line of text (`#` as root, NSH-110),
   unless `PS1` came with the environment or `~/.neoshrc` sets one. A `PS1`
   from the environment that is zsh's (its `%` escapes, or a prompt such as
   powerlevel10k's that calls zsh functions) is not used: bash cannot show it.
@@ -544,16 +511,78 @@ navi where it is; navi reads it only when the question needs it.
 - NSH-12: In a git repository the prompt also shows its branch, or the
   commit's short hash when none is checked out (`main`), read from
   `.git` without running git. After a command that failed, it shows the
-  status on the right (`✘ 1`), in the error's colour. Colour is left out
+  status on the right (`✘ 1`), in the error's colour (without starship,
+  only `❯` in the error's colour, NSH-110). Colour is left out
   when `NO_COLOR` is set.
 - NSH-22: When files git tracks have changes, staged or not, a `*` follows
-  the branch (`main *`). neosh asks git (`git status`, taking no
+  the branch (`main *`): starship's `git_status` in neosh's config
+  (NSH-106), and without starship (NSH-110) neosh asks git (`git status`, taking no
   locks, so it never gets in the way of a git command running beside it);
   with no git on `$PATH`, or no answer within a fifth of a second, the `*`
   is left out and the prompt is not held up. Untracked files are no change.
 - NSH-15: A command that took 5 seconds or more shows how long, in the next
-  prompt after any status (`✘ 101 ⏱ 1m 4s`), and in what navi is
+  prompt after any status (`✘ 101 ⏱ 1m4s`, as starship writes it), and in what navi is
   told of it (`~/proj $ cargo build (exit 101, took 1m 4s)`).
+
+- NSH-105: starship draws the prompt. While `PS1` is neosh's (NSH-10),
+  neosh runs starship itself before each prompt, as `starship init bash`
+  would from bash: `starship prompt` for the left and its right side for
+  the right, and `starship module character` for the line left once a
+  command is entered (`❯ cargo build`), all at once. Each is given the
+  last status and the pipeline's statuses, how long the command took, the
+  number of jobs, the terminal's width, `SHLVL`, the directory and the
+  shell's exported variables, as `STARSHIP_SHELL=bash`. The line editor
+  draws the right side at the terminal's edge (starship's `right_format`,
+  which bash cannot draw), and leaves it out when the line is too narrow
+  for both. A starship that does not answer within a second is the prompt
+  of NSH-110. Setup installs starship (NSH-77).
+- NSH-106: neosh's own look is a starship config neosh writes, one per
+  palette and style, in `~/.config/neosh/starship/` (under
+  `$XDG_CONFIG_HOME` when set): `ocean-round.toml`, `ocean-256-square.toml`
+  (256 colours), `ansi-square.toml` (colour names) or `plain.toml`
+  (`NO_COLOR`), handed to starship as `STARSHIP_CONFIG` for neosh's
+  prompt alone; `~/.config/starship.toml` is never written by it (only a
+  preset is, NSH-77). It draws NSH-93's prompt: the full directory and
+  the branch, a `*` when tracked files changed (NSH-22), on the left; on
+  the right `✘ 101` after a failure, `⏱ 12s` after a command of 5 seconds
+  or more, `user@host` and the time (`03:02:41 PM`); `❯` below. As the
+  right's joins depend on which parts are there, the config has four
+  profiles (`right`, `right-failed`, `right-slow`, `right-failed-slow`)
+  and neosh draws the right with the one for the last command. A file is
+  written when missing or not as neosh would write it, checked once per
+  neosh, so `NEOSH_THEME`, `NEOSH_PROMPT_STYLE` or `NO_COLOR` set at the
+  prompt counts at the next one. With `NO_COLOR` neosh also takes any
+  colour out of what starship prints, as starship does not read it.
+- NSH-107: In vi mode (NSH-88), normal mode's prompt ends in starship's
+  vi symbol (`❮` in neosh's config) in place of `❯`. starship tells the
+  modes apart for zsh only, so that one is asked as zsh's
+  (`--keymap=vicmd`); only the prompt's end changes with the mode.
+- NSH-108: `eval "$(starship init bash)"` in `~/.neoshrc`, as in a
+  bashrc, is not drawn twice. When the startup files leave its hook
+  (`starship_precmd`) or a `PS1` that runs `starship prompt`, neosh makes
+  its hooks do nothing, puts `PROMPT_COMMAND` back as it was before,
+  takes its timer out of `PS0`, makes `PS1` neosh's again and draws the
+  prompt itself (NSH-105) with your config: `NEOSH_STARSHIP=yours` unless
+  set (NSH-109).
+- NSH-109: `NEOSH_STARSHIP=yours` draws the prompt with your starship
+  config (`$STARSHIP_CONFIG`, else `~/.config/starship.toml`, else
+  starship's own), its `right_format` on the right. Setup's `your starship
+  config` (offered when that file exists) and a preset (NSH-77) write it;
+  `--look starship` too. The palette still colours the line typed, the
+  Tab menu and navi's `?` (NSH-90).
+- NSH-110: Without starship on `$PATH`, or when it does not answer in
+  time, the prompt is one line of text: the directory, the branch with its
+  `*` (NSH-12, NSH-22) and `❯ ` (`#` as root), in the palette's
+  directory, branch and ok colours, `❯` bold in the error's after a
+  failure (`~/proj main * ❯ `); no right side. Setup, when starship cannot
+  be installed, and the manual say how to install it
+  (`brew install starship`).
+- NSH-111: neosh no longer draws pills itself; starship does (NSH-105).
+  Gone with it: `NEOSH_PROMPT` (NSH-73), setup's `my own` (NSH-74,
+  NSH-102), `--prompt` (NSH-75) and `NEOSH_PROMPT_COLORS` and `--colors`
+  (NSH-76). The variables are ignored; `--setup --prompt` or `--colors`
+  says `<option> is gone: starship draws neosh's prompt now; change it in
+  a starship config (neosh --setup, your starship config)` and exits 2.
 
 - NSH-33: zsh's hooks, as zsh and bash-preexec run them: before each prompt
   the `precmd` function, then each function named in the `precmd_functions`
@@ -588,12 +617,12 @@ navi where it is; navi reads it only when the question needs it.
   the prompt; a name neosh does not know is ocean. `NEOSH_THEME=ansi`
   draws with the terminal's own 16 colours instead, as neosh did before
   its palettes. Setup's colours step lists the palettes and `ansi` by
-  number, each shown as a line of the prompt drawn in it, Enter keeping
+  number, each shown as a line of the prompt drawn in it (NSH-112), Enter keeping
   an earlier setup's (else ocean); one other than ocean is written as
   `NEOSH_THEME=<name>` (NSH-50). `neosh --setup --theme <name>` chooses
   it without questions, keeping the rest of the block; a name that is
   not a palette says so, naming them, and exits 2.
-- NSH-93: neosh's own prompt is two lines: on the first, the directory and
+- NSH-93: neosh's own prompt, as its starship config draws it (NSH-106), is two lines: on the first, the directory and
   branch on the left, and on the right (at the terminal's edge) a failed
   status `✘ 101`, the time taken `⏱ 12s`, `user@host` and the time
   `03:02:41 PM`, each shown only when there is one; on the second, `❯ `,
@@ -609,10 +638,14 @@ navi where it is; navi reads it only when the question needs it.
   Nerd Font is in use: Ghostty seen inside tmux, Terminal's font set to
   one (asked when one is installed, NSH-84), or a terminal profile written
   with one (NSH-94). When the terminal is too narrow for both sides, the
-  right drops parts rather than wrap: user@host, then the time, the time
-  taken, the status. Once a line is entered, the prompt it was typed at
+  right is left out (amended by NSH-105: it no longer drops parts one at
+  a time). Once a line is entered, the prompt it was typed at
   is drawn again as its last line alone (`❯ cargo build`), with no right
   side, as powerlevel10k's transient prompt.
+- NSH-112: Setup's colours step draws each palette's row with starship
+  and that palette's config (NSH-106), all at once and two seconds at
+  most: the prompt's first line and its right side, in the directory
+  setup runs in. Without starship, each row is NSH-110's line.
 - NSH-94: After the palette, setup offers the terminal the same colours,
   in Terminal.app, iTerm2 or Ghostty: `TERM_PROGRAM`, or inside tmux,
   which hides it, the terminal tmux's client is (`client_termtype`),

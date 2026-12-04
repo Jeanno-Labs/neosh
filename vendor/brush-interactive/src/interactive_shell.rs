@@ -224,6 +224,7 @@ impl<'a, IB: InputBackend, SE: brush_core::ShellExtensions> InteractiveShell<'a,
             alt_side_prompt: crate::numbers::or_plain(shell.compose_alt_side_prompt().await, "BRUSH_PS_ALT", ""),
             continuation_prompt: crate::numbers::or_plain(shell.compose_continuation_prompt().await, "PS2", "> "),
             transient_prompt: None,
+            vi_normal_prompt: None,
         };
         crate::numbers::restore(shell, saved);
 

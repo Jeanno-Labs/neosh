@@ -44,7 +44,8 @@ Node 22 or newer, is put beside it when it isn't there yet
 it asks whether neosh should be your login shell (no unless you say yes).
 
 The first start offers setup (`neosh --setup` any time): how the prompt
-looks (neosh's own by default, or starship, installed if missing), its colours
+looks (neosh's own by default, your starship config, or a starship preset;
+starship draws them and is installed if missing), its colours
 (nine palettes, and the same colours for Terminal, iTerm2 or Ghostty, asked),
 the model navi answers with, your login shell, then suggested plugins such as
 z. It writes
@@ -93,15 +94,17 @@ not what they hold.
 - Tab completes as zsh does: commands' arguments with descriptions
   (carapace, bash-completion), any case, and inside names (`cd dl` finds
   `Downloads`).
-- The prompt, two lines of pills: the directory and git branch on the left;
-  a failed status, slow-command time, user@host and the time on the right;
-  `❯` below. A line run keeps only `❯` and the command. Nine palettes (ocean
-  the default, `NEOSH_THEME=dusk` for another, `ansi` for the terminal's own);
-  set `PS1` in `~/.neoshrc` to use your own.
+- The prompt, drawn by starship, which neosh runs itself: two lines of pills,
+  the directory and git branch on the left; a failed status, slow-command
+  time, user@host and the time on the right; `❯` below. A line run keeps
+  only `❯` and the command. Nine palettes (ocean the default,
+  `NEOSH_THEME=dusk` for another, `ansi` for the terminal's own); your own
+  starship config with `NEOSH_STARSHIP=yours`, or set `PS1` in `~/.neoshrc`.
+  Without starship, a line of text (`brew install starship`).
 - Plugins named in `~/.neoshrc`: `plugins=(z ~/my/plugin owner/repo)`, where `z`
   is rupa/z, installed from GitHub.
 - `precmd`/`preexec` hooks, `PROMPT_COMMAND`, `trap DEBUG` and `bind -x`
-  work, so starship, zoxide, fzf and direnv use their bash setup.
+  work, so zoxide, fzf and direnv use their bash setup.
 - History lives in `~/.neosh_history`; `HISTCONTROL`, `HISTIGNORE` and
   `HISTSIZE` work as in bash.
 - `neosh -c`, scripts and stdin work as in bash. `-l` also reads `~/.profile`.

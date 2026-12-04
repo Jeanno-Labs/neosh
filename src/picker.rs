@@ -23,7 +23,6 @@ pub enum Key {
     Down,
     Enter,
     Esc,
-    Space,
     Char(char),
     Interrupt,
     /// The terminal changed size.
@@ -42,7 +41,6 @@ fn key_of(e: KeyEvent) -> Key {
         KeyCode::Down | KeyCode::Right | KeyCode::Tab => Key::Down,
         KeyCode::Enter => Key::Enter,
         KeyCode::Esc => Key::Esc,
-        KeyCode::Char(' ') => Key::Space,
         KeyCode::Char(c) => Key::Char(c.to_ascii_lowercase()),
         _ => Key::Other,
     }
@@ -55,10 +53,6 @@ pub enum Act {
     Nothing,
     /// A row taken; `at_once` when by a digit or letter, not Enter.
     Pick { row: usize, at_once: bool },
-    /// NSH-102: a row switched on or off.
-    Switch(usize),
-    /// NSH-102: done switching.
-    Done,
     Interrupt,
 }
 
@@ -71,16 +65,12 @@ pub struct Menu {
     /// The first row's number, when rows are picked by number.
     first: Option<usize>,
     shortcuts: Vec<(char, usize)>,
-    /// NSH-102: rows switched on and off, not one picked.
-    many: bool,
     typed: String,
-    /// NSH-102: the key before was a number, so Enter, space or a comma ends it.
-    after_number: bool,
 }
 
 impl Menu {
     pub fn new(len: usize, default: usize) -> Self {
-        Menu { len, selected: default, default, first: None, shortcuts: Vec::new(), many: false, typed: String::new(), after_number: false }
+        Menu { len, selected: default, default, first: None, shortcuts: Vec::new(), typed: String::new() }
     }
 
     /// Rows picked by number too, the first numbered `first`.
@@ -95,20 +85,11 @@ impl Menu {
         self
     }
 
-    pub fn many(mut self) -> Self {
-        self.many = true;
-        self
-    }
-
     pub fn key(&mut self, key: Key) -> Act {
-        let after = std::mem::take(&mut self.after_number);
         let shortcut = |c: char| self.shortcuts.iter().find(|(s, _)| *s == c).map(|(_, row)| *row);
         match key {
             Key::Interrupt => Act::Interrupt,
-            Key::Resized => {
-                self.after_number = after;
-                Act::Draw
-            }
+            Key::Resized => Act::Draw,
             Key::Char(c) if c.is_ascii_digit() && self.first.is_some() => self.digit(c),
             Key::Char(c) if shortcut(c).is_some() => {
                 self.typed.clear();
@@ -124,31 +105,7 @@ impl Menu {
                 self.selected = (self.selected + 1) % self.len;
                 Act::Draw
             }
-            Key::Enter if self.many => match () {
-                () if !self.typed.is_empty() => {
-                    self.typed.clear();
-                    Act::Switch(self.selected)
-                }
-                // The Enter that ended a number, as "2 6⏎" was typed before.
-                () if after => Act::Nothing,
-                () => Act::Done,
-            },
             Key::Enter => Act::Pick { row: self.selected, at_once: false },
-            Key::Space | Key::Char(',') if self.many => {
-                if !self.typed.is_empty() {
-                    self.typed.clear();
-                    self.after_number = true;
-                    Act::Switch(self.selected)
-                } else if after {
-                    self.after_number = true;
-                    Act::Nothing
-                } else if key == Key::Space {
-                    Act::Switch(self.selected)
-                } else {
-                    Act::Nothing
-                }
-            }
-            Key::Esc if self.many => Act::Done,
             Key::Esc => Act::Pick { row: self.default, at_once: false },
             _ => {
                 self.typed.clear();
@@ -175,10 +132,6 @@ impl Menu {
         self.selected = n - first;
         if self.typed.starts_with('0') || n * 10 > last {
             self.typed.clear();
-            if self.many {
-                self.after_number = true;
-                return Act::Switch(self.selected);
-            }
             return Act::Pick { row: self.selected, at_once: true };
         }
         Act::Draw
@@ -269,26 +222,23 @@ fn drain() {
     }
 }
 
-/// A question asked: the row taken (none when done switching), and how many lines it drew.
+/// A question asked: the row taken, and how many lines it drew.
 pub struct Asked {
-    pub row: Option<usize>,
+    pub row: usize,
     drawn: usize,
     inline: bool,
 }
 
-/// NSH-100: asks `title` until a row is taken (or, NSH-102, switching is
-/// done); `view` draws it, told first of a row to switch. ^C ends setup as
-/// it did before: neosh is interrupted.
-pub fn ask(title: &str, mut menu: Menu, inline: bool, view: &mut dyn FnMut(Option<usize>, &Menu) -> View) -> Asked {
-    let Some(raw) = Raw::on() else { return Asked { row: Some(menu.default), drawn: 0, inline } };
+/// NSH-100: asks `title` until a row is taken; `view` draws it. ^C ends
+/// setup as it did before: neosh is interrupted.
+pub fn ask(title: &str, mut menu: Menu, inline: bool, view: &mut dyn FnMut(&Menu) -> View) -> Asked {
+    let Some(raw) = Raw::on() else { return Asked { row: menu.default, drawn: 0, inline } };
     let mut drawn = 0;
     let mut top = 0;
-    let mut switch = None;
     let row = 'ask: loop {
-        let shown = view(switch, &menu);
+        let shown = view(&menu);
         let height = crossterm::terminal::size().map_or(24, |(_, h)| usize::from(h));
         let lines = if inline { line(title, &shown, &menu) } else { list(title, &shown, &menu, &mut top, height) };
-        switch = None;
         let up = if drawn > 0 { format!("\r\x1b[{drawn}A\x1b[J") } else { String::new() };
         out(&format!("{up}{}\r\n", lines.join("\r\n")));
         drawn = lines.len();
@@ -296,17 +246,12 @@ pub fn ask(title: &str, mut menu: Menu, inline: bool, view: &mut dyn FnMut(Optio
             match menu.key(read_key()) {
                 Act::Nothing => {}
                 Act::Draw => break,
-                Act::Switch(row) => {
-                    switch = Some(row);
-                    break;
-                }
                 Act::Pick { row, at_once } => {
                     if at_once {
                         drain();
                     }
-                    break 'ask Some(row);
+                    break 'ask row;
                 }
-                Act::Done => break 'ask None,
                 Act::Interrupt => {
                     drop(raw);
                     println!();
@@ -365,8 +310,7 @@ fn list(title: &str, view: &View, menu: &Menu, top: &mut usize, height: usize) -
         lines.push(format!("  {}", dim(&format!("↓ {} more", len - *top - fits))));
     }
     lines.extend(footer);
-    let hint = if menu.many { "↑↓ to move, Space to switch, Enter or Esc to finish" } else { "↑↓ to move, Enter to choose, Esc to take the default" };
-    lines.push(format!("  {}", dim(hint)));
+    lines.push(format!("  {}", dim("↑↓ to move, Enter to choose, Esc to take the default")));
     lines
 }
 
@@ -379,8 +323,8 @@ fn line(title: &str, view: &View, menu: &Menu) -> Vec<String> {
 
 /// NSH-100: one of `rows`, as `menu` says; `footer` is shown below for the row chosen.
 pub fn choose(title: &str, rows: &[Row], menu: Menu, footer: &mut dyn FnMut(usize) -> Vec<String>) -> usize {
-    let asked = ask(title, menu, false, &mut |_, menu| View { rows: rows.to_vec(), footer: footer(menu.selected) });
-    let row = asked.row.unwrap_or(0);
+    let asked = ask(title, menu, false, &mut |menu| View { rows: rows.to_vec(), footer: footer(menu.selected) });
+    let row = asked.row;
     collapse(&asked, title, rows.get(row).map_or("", |r| r.answer.as_str()));
     row
 }
@@ -388,11 +332,11 @@ pub fn choose(title: &str, rows: &[Row], menu: Menu, footer: &mut dyn FnMut(usiz
 /// NSH-101: yes or no, `default` chosen at first; y and n answer at once.
 pub fn yes_no(question: &str, default: bool) -> bool {
     let menu = Menu::new(2, usize::from(!default)).shortcuts(&[('y', 0), ('n', 1)]);
-    let asked = ask(question, menu, true, &mut |_, _| View {
+    let asked = ask(question, menu, true, &mut |_| View {
         rows: ["Yes", "No"].iter().map(|l| Row { label: (*l).to_string(), ..Row::default() }).collect(),
         footer: Vec::new(),
     });
-    let yes = asked.row == Some(0);
+    let yes = asked.row == 0;
     collapse(&asked, question, if yes { "Yes" } else { "No" });
     yes
 }
@@ -479,21 +423,5 @@ mod tests {
         assert_eq!(top, 7);
         assert!(lines[1].contains("↑ 7 more") && lines.iter().any(|l| l.contains("row10") && l.contains('❯')), "{lines:?}");
         assert!(lines.len() <= 8 && !lines.iter().any(|l| l.contains("more") && l.contains("↓ ")), "{lines:?}");
-    }
-
-    // NSH-102
-    #[test]
-    fn parts_switch_by_space_or_number_and_enter_ends() {
-        let mut m = Menu::new(9, 0).numbered(1).many();
-        m.key(Key::Down);
-        assert_eq!(m.key(Key::Space), Act::Switch(1));
-        // "2 6 7⏎" switches three parts; the Enter ends the numbers, the next is done.
-        let typed = [Key::Char('2'), Key::Space, Key::Char('6'), Key::Char(','), Key::Char('7'), Key::Enter];
-        assert_eq!(keys(&mut m, &typed), [Act::Switch(1), Act::Nothing, Act::Switch(5), Act::Nothing, Act::Switch(6), Act::Nothing]);
-        assert_eq!(m.key(Key::Enter), Act::Done);
-        assert_eq!(m.key(Key::Esc), Act::Done);
-        // A number that could go on is ended by Enter.
-        let mut m = Menu::new(12, 0).numbered(1).many();
-        assert_eq!(keys(&mut m, &[Key::Char('1'), Key::Enter, Key::Enter]), [Act::Draw, Act::Switch(0), Act::Done]);
     }
 }

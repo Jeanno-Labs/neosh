@@ -1,15 +1,34 @@
 use crate::input_backend::InteractivePrompt;
 
+impl InteractivePrompt {
+    /// neosh (NSH-107): where the prompt and its vi normal mode's part ways,
+    /// at a character's start; the whole prompt when there is no such mode.
+    fn shared(&self) -> usize {
+        let Some(normal) = &self.vi_normal_prompt else {
+            return self.prompt.len();
+        };
+        let mut at = 0;
+        for ((i, a), b) in self.prompt.char_indices().zip(normal.chars()) {
+            if a != b {
+                return i;
+            }
+            at = i + a.len_utf8();
+        }
+        at
+    }
+}
+
 impl reedline::Prompt for InteractivePrompt {
     fn render_prompt_left(&self) -> std::borrow::Cow<'_, str> {
+        let prompt = &self.prompt[..self.shared()];
         // [Workaround: see https://github.com/nushell/reedline/issues/707]
         // If the prompt starts with a newline character, then there's a chance
         // that it won't be rendered correctly. For this specific case, insert
         // an extra space character before the newline.
-        if self.prompt.starts_with('\n') {
-            std::format!(" {}", self.prompt).into()
+        if prompt.starts_with('\n') {
+            std::format!(" {prompt}").into()
         } else {
-            self.prompt.as_str().into()
+            prompt.into()
         }
     }
 
@@ -17,12 +36,18 @@ impl reedline::Prompt for InteractivePrompt {
         self.alt_side_prompt.as_str().into()
     }
 
-    // N.B. For now, we don't support prompt indicators.
+    // neosh (NSH-107): what follows the shared part, by vi's mode.
     fn render_prompt_indicator(
         &self,
-        _prompt_mode: reedline::PromptEditMode,
+        prompt_mode: reedline::PromptEditMode,
     ) -> std::borrow::Cow<'_, str> {
-        "".into()
+        let at = self.shared();
+        match (&self.vi_normal_prompt, prompt_mode) {
+            (Some(normal), reedline::PromptEditMode::Vi(reedline::PromptViMode::Normal)) => {
+                normal[at..].to_owned().into()
+            }
+            _ => self.prompt[at..].into(),
+        }
     }
 
     fn render_prompt_multiline_indicator(&self) -> std::borrow::Cow<'_, str> {

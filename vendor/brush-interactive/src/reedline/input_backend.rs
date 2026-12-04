@@ -157,6 +157,7 @@ impl InputBackend for ReedlineInputBackend {
             alt_side_prompt: if prompt.transient_prompt.is_some() { String::new() } else { prompt.alt_side_prompt.clone() },
             continuation_prompt: prompt.continuation_prompt.clone(),
             transient_prompt: None,
+            vi_normal_prompt: None,
         };
         self.reedline = self.reedline.take().map(|r| r.with_transient_prompt(Box::new(transient)));
         if let Some(reedline) = &mut self.reedline {

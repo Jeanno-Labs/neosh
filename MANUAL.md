@@ -64,11 +64,12 @@ navi's manual, `navi setup` and `navi usage`. This manual covers the shell.
   move, Enter takes it, Esc keeps the default. A row's number takes it at once (or with
   Enter when a longer number could follow), as do the letters offered first (`y`, `l`,
   `n`). Yes/no questions show `Yes  No` on their line: Left and Right switch, `y` or `n`
-  answers. In "my own", Space switches the part highlighted and Enter ends. An answered
+  answers. An answered
   question shrinks to one line. With `NEOSH_SETUP_PLAIN=1`, `TERM=dumb` or no terminal,
   setup asks with typed lines instead.
-- Step 1 of 5, the look: neosh's own prompt (the default), your own pick of its parts,
-  or starship.
+- Step 1 of 5, the look: neosh's own prompt (the default), your starship config (offered
+  when you have a `~/.config/starship.toml`), or a starship preset. starship draws all
+  three; setup installs it when missing (below).
   - neosh's own prompt draws round pills where the terminal has a Nerd Font's symbols:
     Ghostty always; Terminal.app once its font is one (setup offers it when one is
     installed). Elsewhere the pills are square; `NEOSH_PROMPT_STYLE=round` rounds them.
@@ -76,12 +77,12 @@ navi's manual, `navi setup` and `navi usage`. This manual covers the shell.
     Nerd Font. If none is installed, setup installs JetBrainsMono Nerd Font with Homebrew,
     and in Terminal.app offers to make it the font of your default profile. Ghostty has the
     icons built in. Other terminals: choose the font in their settings.
-  - Choosing starship with none installed installs it: `brew install starship`, or with no
+  - With no starship installed, setup installs it: `brew install starship`, or with no
     Homebrew, starship's installer into `~/.local/bin`. If that fails, setup says how to
-    install it and uses neosh's own prompt.
+    install it and uses neosh's own look, drawn as a line of text until starship is there.
 - Step 2 of 5, colours: one of nine palettes (ocean, the default, aurora, glacier, sage,
-  desert, dusk, sakura, lavender, retro) or `ansi`, your terminal's own 16, each shown as a
-  prompt in its colours. Written as `NEOSH_THEME=<name>` (nothing for ocean).
+  desert, dusk, sakura, lavender, retro) or `ansi`, your terminal's own 16, each shown as
+  starship draws the prompt in its colours. Written as `NEOSH_THEME=<name>` (nothing for ocean).
   - Then, in Terminal.app, iTerm2 or Ghostty (also inside tmux), setup offers the same
     colours for the terminal itself, saying first what it changes, and asks `[Y/n]`:
     Terminal gets a profile named neosh (a window opens with it) and it becomes the
@@ -243,36 +244,38 @@ prompt clears once navi has answered.
 
 ## The prompt
 
-- Default, two lines: on the left the directory (`~` for home) and, in a git repository,
-  the branch (or short commit hash), with ` *` when tracked files have changes (untracked
-  files don't count); on the right a failed status (`✘ 101`), how long a command took when
-  it took 5 seconds or more (`⏱ 12s`), `user@host` and the time (`03:02:41 PM`). Below,
-  `❯ ` (`#` as root): green after a success, red after a failure, in your palette.
+- starship draws it. neosh runs starship itself before each prompt (you don't need
+  `starship init bash`), so its right side sits at the terminal's edge, which bash can't
+  do. Install starship with `brew install starship` (setup does it for you). Without
+  starship the prompt is one line of text: `~/proj main * ❯`, `❯` red after a failure.
+- neosh's own look, two lines: on the left the directory (`~` for home) and, in a git
+  repository, the branch (or short commit hash), with ` *` when tracked files have changes
+  (untracked files don't count); on the right a failed status (`✘ 101`), how long a command
+  took when it took 5 seconds or more (`⏱ 12s`), `user@host` and the time
+  (`03:02:41 PM`). Below, `❯ `: green after a success, red after a failure, in your
+  palette; `❮` in vi's normal mode (`set -o vi`).
 - Each side is a chain of pills. With a Nerd Font (Ghostty, or `NEOSH_PROMPT_STYLE=round`)
   they have round ends and arrows between; without one they are square blocks
   (`NEOSH_PROMPT_STYLE=square`); `NEOSH_PROMPT_STYLE=text` draws coloured text instead.
-- When the terminal is too narrow, the right side drops parts rather than wrap:
-  `user@host` first, then the time, the time taken, and the status last.
+- It is a starship config neosh writes for each palette, in `~/.config/neosh/starship/`
+  (`ocean-round.toml`, `dusk-256-square.toml`…), used for neosh's prompt only; your
+  `~/.config/starship.toml` is left alone. `NEOSH_THEME` or `NEOSH_PROMPT_STYLE` set at the
+  prompt counts at the next one.
+- When the terminal is too narrow for both sides, the right side is left out.
 - Once you press Enter, the line keeps only `❯ ` and your command, so scrollback stays
   short (as powerlevel10k's transient prompt).
 - `NO_COLOR` turns colour off; the pills become plain text.
-- Pick what neosh's prompt shows with `neosh --setup` (choice 2, "my own"): the whole
-  directory or its last folder, the git branch, a failed status, how long a slow command
-  took, your user and host, the time, and `❯` on its own line. You see the prompt change
-  as you pick. It is saved as one line in `~/.neoshrc`, which you can also write yourself,
-  or set at the prompt to try. Parts after `|` go on the right, in the order named:
-
-      NEOSH_PROMPT='folder branch newline | status took time'
-
-  Colours come next, typed as `part=colour` (`dir=green branch=bright-yellow,bold
-  time=#888888`), shown as you type; `none` for none. A colour is the pill's (the text's
-  with `NEOSH_PROMPT_STYLE=text`). They are saved as `NEOSH_PROMPT_COLORS`.
-
-  Or without questions: `neosh --setup --prompt 'folder branch | time' --colors 'dir=green' --yes`.
-- For starship's themes and icons, choose starship in `neosh --setup` (choice 3). You pick one of
+- To change what it shows, use a starship config of your own: copy neosh's (the path is in
+  its first lines) to `~/.config/starship.toml`, edit it, and choose "your starship config"
+  in `neosh --setup` (it writes `NEOSH_STARSHIP=yours`). Your `right_format` goes on the
+  right. If your `~/.neoshrc` already has `eval "$(starship init bash)"`, neosh notices and
+  draws your config itself, once.
+- For starship's themes and icons, choose "a starship preset" in `neosh --setup`. You pick one of
   its presets (tokyo-night, gruvbox-rainbow, pure…), seeing each as it will look, and
   it is saved as your `~/.config/starship.toml` (the old one kept as `.bak`). Most
   presets need a Nerd Font. Without questions: `neosh --setup --preset tokyo-night --yes`.
+- `NEOSH_PROMPT`, `NEOSH_PROMPT_COLORS` and setup's "my own" are gone: neosh no longer
+  draws pills itself. Use a starship config instead.
 - Set `PS1` in `~/.neoshrc` (or the environment) to use your own prompt. A zsh prompt
   exported from zsh (powerlevel10k's, say) is not used, since bash cannot show it.
 - The terminal title shows the directory while waiting and the command while running. The
@@ -280,7 +283,7 @@ prompt clears once navi has answered.
 
 ## Colours
 
-- neosh draws in one palette: the prompt's pills, the line as you type (commands that are
+- neosh draws in one palette: the prompt's pills (through its starship config), the line as you type (commands that are
   there, strings, flags, a command not found), history's hint, the completion menu, and
   navi's `?` and notes (`? to ask why`). Nine are built in: ocean (the default), aurora,
   glacier, sage, desert, dusk, sakura, lavender and retro. Pick one in `neosh --setup`, or
@@ -339,8 +342,9 @@ them; `z -x` forgets this directory. `plugin update` brings it up to date.
 - `precmd` and the functions in `precmd_functions` run before each prompt.
 - `preexec` and `preexec_functions` run before each line the shell runs (not lines for
   navi), given the line as typed.
-- `PROMPT_COMMAND`, `trap DEBUG` and `bind -x` work, so starship, zoxide, fzf and direnv
-  work with their bash setup.
+- `PROMPT_COMMAND`, `trap DEBUG` and `bind -x` work, so zoxide, fzf and direnv work with
+  their bash setup. starship's (`eval "$(starship init bash)"`) is taken over by neosh,
+  which draws starship itself (see The prompt).
 
 ## History
 
@@ -415,6 +419,9 @@ manual, `?/usage` (or `navi usage`) for tokens and cost, and `navi setup` to cha
 stays the shell's.
 
 **navi is taking a while and I want my prompt.** Press ^Z; `?` brings it back.
+
+**My prompt is one plain line, with no pills.** starship isn't installed (or on `$PATH`):
+`brew install starship`, then open a new neosh.
 
 **How do I get out of navi mode?** Press Esc, or type `exit` or ^D. The shell keeps running.
 
