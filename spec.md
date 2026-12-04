@@ -55,6 +55,9 @@ hands a line to another shell. What neosh adds is below.
   machine of NSH-64, each a tarball of the program, README and LICENSE with
   its sha256. A tag that is not the version builds nothing; a machine whose
   build fails is left out, but not the Mac on arm.
+- NSH-133: The Linux releases are built on Ubuntu 22.04 (x86_64 and arm64),
+  so they need glibc 2.35 or newer, not the 2.39 a 24.04 build needs:
+  Debian 12 and Raspberry Pi OS bookworm (glibc 2.36) run them.
 
 ## Setup
 

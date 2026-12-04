@@ -23,10 +23,12 @@ jobs:
             os: macos-latest
           - target: x86_64-apple-darwin
             os: macos-latest
+          # NSH-133: on Ubuntu 22.04, so glibc 2.35 runs them (Debian 12 and
+          # a Raspberry Pi's bookworm have 2.36); 24.04's builds need 2.39.
           - target: x86_64-unknown-linux-gnu
-            os: ubuntu-latest
+            os: ubuntu-22.04
           - target: aarch64-unknown-linux-gnu
-            os: ubuntu-24.04-arm
+            os: ubuntu-22.04-arm
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v5

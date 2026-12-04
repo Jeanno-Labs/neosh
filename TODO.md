@@ -22,6 +22,7 @@ Newest asks first. Done items move to the log at the bottom.
 - Low priority (deprioritized 2026-11-09): a Raycast release tag (neoai `raycast-v*`).
 
 ## Done
+- 2026-12-04: the Linux releases are built on Ubuntu 22.04, so they run on glibc 2.35 and newer: a Raspberry Pi 4 on bookworm (2.36) could not run v0.3.0's, built on 24.04 (`GLIBC_2.39 not found`). Checked in Docker: a 22.04 build needs at most GLIBC_2.34 and runs on bookworm arm64 (NSH-133).
 - 2026-12-04: release v0.3.0 (starship prompt engine, arrow-key setup with plugins last, fzf, zsh-like history, directory stack and hint).
 - 2026-12-04: fzf's ^R with the real fzf: at the first prompt it found nothing (brush's `fc -l` leaves the newest line out, also in a `bind -x` command), echoed the line (no `READLINE_POINT` on an empty line) and put the cursor at the start (`0x7fffffff` not read); a key's command also changed `$?`. Each now as in bash; a test drives the real fzf when installed (NSH-114).
 - 2026-12-04: fzf is a suggested plugin after z, yes by default: `plugins=(fzf)` installs fzf with Homebrew when missing (or says how) and loads its bash keys, ^R, ^T and Alt-C, in emacs and vi modes; Alt-C goes to the folder at once; with `rg`, `FZF_DEFAULT_COMMAND`/`FZF_DEFAULT_OPTS` as the owner's zsh, unless set. The line editor now exists before the rc runs, so `bind` in `~/.neoshrc` binds (NSH-113).
