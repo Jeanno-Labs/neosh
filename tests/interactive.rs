@@ -514,9 +514,9 @@ fn later_writes_nothing_and_asks_again() {
 fn setup_picks_the_prompt_s_parts_with_it_shown_as_they_change() {
     let home = Home::new("pickparts");
     std::fs::remove_file(home.0.join(".neoshrc")).unwrap();
-    stub_z(&home);
-    // "my own", folder for dir, no user or host, done, a colour, done, Ocean, write it.
-    let screen = home.run(&["y", "2", "2 6 7", "", "time=bogus", "folder=green", "", "", "y", "", "false", "exit"], &[("USER", "tester")]);
+    // "my own", folder for dir, no user or host, done, a colour, done, Ocean,
+    // no login shell, no z, write it.
+    let screen = home.run(&["y", "2", "2 6 7", "", "time=bogus", "folder=green", "", "", "", "n", "y", "false", "exit"], &[("USER", "tester")]);
     assert!(screen.contains("[x] dir") && screen.contains("[ ] folder"), "{screen}");
     assert!(screen.contains("After a command that failed and took 12s:"), "{screen}");
     let rc = std::fs::read_to_string(home.0.join(".neoshrc")).unwrap();
@@ -538,7 +538,7 @@ fn stub_z(home: &Home) {
 }
 
 // NSH-47, NSH-50, NSH-58, NSH-78, NSH-92: Enter all the way is a setup
-// done, not one to offer again: the look, its colours, the model; z unasked.
+// done, not one to offer again: the look, its colours, the model, plugins.
 // NSH-104: the same as typed lines, with NEOSH_SETUP_PLAIN=1.
 #[test]
 fn setup_with_every_default_is_done_and_says_how_to_begin() {
@@ -551,28 +551,29 @@ fn every_default(plain: bool) {
     let home = Home::new(if plain { "defaults-plain" } else { "defaults" });
     std::fs::remove_file(home.0.join(".neoshrc")).unwrap();
     stub_z(&home);
-    // Set up, neosh's own look, Ocean, write it, no login shell.
+    // Set up, neosh's own look, Ocean, no login shell, z, write it.
     let env: &[(&str, &str)] = if plain { &[("NEOSH_SETUP_PLAIN", "1")] } else { &[] };
-    let screen = home.run(&["", "", "", "", "", "z", "exit"], env);
+    let screen = home.run(&["", "", "", "", "", "", "z", "exit"], env);
     assert_eq!(home.log().matches("ARGS: setup").count(), 1, "{}", home.log());
     assert!(!screen.contains("Set it up now"), "{screen}");
     let at = |s: &str| screen.find(s).unwrap_or_else(|| panic!("{s} not in {screen}"));
-    assert!(at("Step 1 of 4 · How the prompt looks") < at("Step 2 of 4 · Colours"), "{screen}");
-    assert!(at("Step 2 of 4") < at("Step 3 of 4 · navi, which answers ?"), "{screen}");
-    assert!(at("Step 3 of 4") < at("Step 4 of 4 · Your login shell"), "{screen}");
-    // NSH-78: z is not asked about.
-    assert!(!screen.contains("Plugins") && !screen.contains("Add z?"), "{screen}");
+    assert!(at("Step 1 of 5 · How the prompt looks") < at("Step 2 of 5 · Colours"), "{screen}");
+    assert!(at("Step 2 of 5") < at("Step 3 of 5 · navi, which answers ?"), "{screen}");
+    assert!(at("Step 3 of 5") < at("Step 4 of 5 · Your login shell"), "{screen}");
+    // NSH-78: plugins last, then what is written, then ready.
+    assert!(at("Step 4 of 5") < at("Step 5 of 5 · Suggested plugins"), "{screen}");
+    assert!(at("Step 5 of 5") < at("This goes in") && at("This goes in") < at("neosh is ready."), "{screen}");
     // NSH-92: each palette shown, Ocean first.
     assert!(at(" 1  ocean") < at(" 9  retro") && at(" 9  retro") < at("10  ansi"), "{screen}");
     assert!(screen.contains("this terminal is none of them"), "{screen}");
     // NSH-80: no, unless yes.
     assert!(screen.contains("Not changed."), "{screen}");
     if plain {
-        assert!(screen.contains("Choose [1]: ") && screen.contains("Make neosh your login shell? [y/N]"), "{screen}");
+        assert!(screen.contains("Choose [1]: ") && screen.contains("Make neosh your login shell? [y/N]") && screen.contains("Add z? [Y/n]"), "{screen}");
     } else {
         // NSH-101: Yes  No on the question's line, then the answer.
         assert!(screen.contains("Make neosh your login shell?  Yes  No") && screen.contains("Make neosh your login shell? No\n"), "{screen}");
-        assert!(screen.contains("Write it? Yes\n") && !screen.contains("Choose ["), "{screen}");
+        assert!(screen.contains("Add z? Yes\n") && screen.contains("Write it? Yes\n") && !screen.contains("Choose ["), "{screen}");
     }
     assert!(screen.contains("neosh is ready."), "{screen}");
     let rc = std::fs::read_to_string(home.0.join(".neoshrc")).unwrap();
@@ -584,23 +585,23 @@ fn every_default(plain: bool) {
 }
 
 // NSH-100, NSH-101, NSH-103: the arrows choose: the third palette, and No
-// to writing it; each question, once answered, is left as one dim line.
+// to z; each question, once answered, is left as one dim line.
 #[test]
 fn setup_s_questions_are_chosen_with_the_arrow_keys() {
     let home = Home::new("arrows");
     std::fs::remove_file(home.0.join(".neoshrc")).unwrap();
-    // Set up, neosh's own look, Down Down Enter, Down Enter (no to writing it), no login shell.
-    let lines = ["", "", "\x1b[B\x1b[B", "\x1b[B", "", "exit"];
+    // Set up, neosh's own look, Down Down Enter, no login shell, Down Enter, write it.
+    let lines = ["", "", "\x1b[B\x1b[B", "", "\x1b[B", "", "exit"];
     let raw = home.run(&lines, &[("DRIVE_RAW", "1")]);
-    assert!(raw.contains("  NEOSH_THEME=glacier\n") && raw.contains("Nothing written."), "{raw}");
-    assert!(!home.0.join(".neoshrc").exists());
+    let rc = std::fs::read_to_string(home.0.join(".neoshrc")).unwrap();
+    assert!(rc.contains("NEOSH_THEME=glacier") && !rc.contains("plugins="), "{rc}");
     // Ocean chosen first, then glacier, highlighted in its own colour.
     assert!(raw.contains("ESC[1;38;5;73m❯ ESC[0mESC[1;38;5;73m 1  ocean"), "{raw}");
     assert!(raw.contains("ESC[1;38;5;110m❯ ESC[0mESC[1;38;5;110m 3  glacier"), "{raw}");
     // The title, ten rows and the hint go; the answer is left, after a blank line.
     assert!(raw.contains("ESC[2m↑↓ to move, Enter to choose, Esc to take the defaultESC[0m"), "{raw}");
     assert!(raw.contains("ESC[12AESC[J\nESC[2mWhich palette? glacierESC[0m"), "{raw}");
-    assert!(raw.contains("ESC[1AESC[JESC[2mWrite it? NoESC[0m"), "{raw}");
+    assert!(raw.contains("ESC[1AESC[JESC[2mAdd z? NoESC[0m"), "{raw}");
     // The cursor is hidden while choosing, and back after.
     assert!(raw.contains("ESC[?25lESC[?7l") && raw.contains("ESC[?7hESC[?25h"), "{raw}");
 }
@@ -615,9 +616,8 @@ fn starship_that_cannot_be_installed_leaves_neosh_s_own_look() {
     std::fs::write(&curl, "#!/bin/sh\necho \"CURL: $*\" >> \"$HOME/navi.log\"\nexit 7\n").unwrap();
     use std::os::unix::fs::PermissionsExt as _;
     std::fs::set_permissions(&curl, std::fs::Permissions::from_mode(0o755)).unwrap();
-    // Set up, starship, Ocean, write it (z), no login shell.
-    stub_z(&home);
-    let screen = home.run(&["y", "3", "", "", "", "exit"], &[]);
+    // Set up, starship, Ocean, no login shell, no z.
+    let screen = home.run(&["y", "3", "", "", "n", "exit"], &[]);
     assert!(home.log().contains("CURL: -sS https://starship.rs/install.sh"), "{}", home.log());
     assert!(screen.contains("brew install starship"), "{screen}");
     assert!(screen.contains("neosh's own look for now"), "{screen}");
@@ -636,16 +636,15 @@ fn choosing_starship_installs_it_with_brew() {
     std::fs::write(&path, brew).unwrap();
     use std::os::unix::fs::PermissionsExt as _;
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
-    // Set up, starship (installed without asking), its own preset, Ocean, write it.
-    stub_z(&home);
-    let screen = home.run(&["y", "3", "", "", "", "", "echo done", "exit"], &[]);
+    // Set up, starship (installed without asking), its own preset, Ocean, no
+    // login shell, no z, write it.
+    let screen = home.run(&["y", "3", "", "", "", "n", "", "echo done", "exit"], &[]);
     assert!(home.log().contains("BREW: install starship"), "{}", home.log());
     // NSH-96: and carapace, which Tab completes from.
     assert!(home.log().contains("BREW: install carapace"), "{}", home.log());
     let rc = std::fs::read_to_string(home.0.join(".neoshrc")).unwrap();
     assert!(rc.contains("command -v starship >/dev/null && eval \"$(starship init bash)\""), "{rc}");
-    // NSH-78: z, not asked.
-    assert!(rc.contains("plugins=(z)"), "{rc}");
+    assert!(!rc.contains("plugins="), "{rc}");
     assert!(screen.contains("starship-drawn> echo done"), "{screen}");
 }
 
@@ -812,10 +811,11 @@ fn setup_makes_neosh_the_login_shell_on_yes() {
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
     }
     std::fs::write(home.0.join(".neoshrc"), "# >>> neosh setup >>>\n# neosh's own look; `neosh --setup` changes it.\n# <<< neosh setup <<<\n").unwrap();
-    // neosh's own look, Ocean, then yes to the login shell; z stays out, as the
-    // earlier setup left it (NSH-78).
+    // neosh's own look, Ocean, yes to the login shell, then z's default, no:
+    // the earlier setup left it out (NSH-78).
     let me = std::path::Path::new(env!("CARGO_BIN_EXE_neosh")).canonicalize().unwrap().display().to_string();
-    let screen = home.run(&[&format!("{me} --setup"), "1", "", "y", "exit", "exit"], &[]);
+    let screen = home.run(&[&format!("{me} --setup"), "1", "", "y", "", "exit", "exit"], &[]);
+    assert!(screen.contains("Add z? No"), "{screen}");
     assert!(!std::fs::read_to_string(home.0.join(".neoshrc")).unwrap().contains("plugins="));
     let log = home.log();
     assert!(log.contains(&format!("SUDO: tee -a /etc/shells <{me}>")), "{log}");
@@ -873,15 +873,14 @@ fn a_look_with_icons_gets_its_font() {
             std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
         }
         // Set up, starship, gruvbox-rainbow (taken at once, NSH-101), [Terminal: use
-        // the font,] Ocean, Terminal's colours no (Ghostty's yes), write, no login shell.
-        stub_z(&home);
+        // the font,] Ocean, Terminal's colours no (Ghostty's yes), no login shell, no z, write.
         let mut lines = vec!["y", "3", "1"];
         if app == "Apple_Terminal" {
             lines.extend(["", "", "n"]);
         } else {
             lines.extend(["", ""]);
         }
-        lines.extend(["", "", "exit"]);
+        lines.extend(["", "n", "", "exit"]);
         let screen = home.run(&lines, &[("TERM_PROGRAM", app)]);
         let log = home.log();
         if app == "ghostty" {

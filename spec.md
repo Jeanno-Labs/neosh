@@ -60,8 +60,9 @@ hands a line to another shell. What neosh adds is below.
 
 - NSH-47: Setup gets neosh ready in the terminal, a step at a time, each one
   skippable: how the prompt looks first, the prompt being most of what a
-  shell looks like, then its colours (NSH-92, NSH-94), the model navi answers
-  with, then the login shell (NSH-80); plugins are not a step (NSH-78). It is offered when an interactive neosh starts with
+  shell looks like, then its colours (NSH-92, NSH-94), the model navi
+  answers with, the login shell (NSH-80), and last suggested plugins
+  (NSH-78). It is offered when an interactive neosh starts with
   no `~/.neoshrc` (and no `--norc`): yes runs it, later asks again next
   time, never writes a `~/.neoshrc` holding only a comment, so it is not
   asked again. `neosh --setup` runs it any time, and run again it changes
@@ -76,19 +77,18 @@ hands a line to another shell. What neosh adds is below.
 - NSH-50: What setup would write is shown first and written only on yes,
   into `~/.neoshrc` between `# >>> neosh setup >>>` and
   `# <<< neosh setup <<<`, replacing what an earlier setup wrote there and
-  nothing else. It is written when the look and plugin steps are done,
-  before the model step; no to writing it still goes on to the model
-  step. neosh's own look writes no prompt lines, only a comment
+  nothing else. It is shown and written after the last step, the
+  plugins, before setup says neosh is ready. neosh's own look writes no prompt lines, only a comment
   naming the choice, so a first start that kept every default is not
   offered setup again; that is written without asking, unless it takes an
   earlier setup's look out. It counts from the next neosh, or after
   `source ~/.neoshrc`; offered at start, it counts at once.
 - NSH-58: Setup says what it is for before asking (a line starting with
   `?` asks navi; setup is how the prompt looks, its colours, the model
-  that answers `?`, and the login shell) and asks once: yes goes straight to the first step,
+  that answers `?`, your login shell and plugins) and asks once: yes goes straight to the first step,
   with no second question; leaving navi's setup with no model, navi says
   so (SET-29). Each step is
-  headed `Step N of 4` in bold, with hints dim (plain without a terminal or
+  headed `Step N of 5` in bold, with hints dim (plain without a terminal or
   with `NO_COLOR`). At the end it says neosh is ready and shows how to
   begin: `?what's in this folder`, `?` for navi mode, `neosh --setup` to
   change it.
@@ -129,8 +129,8 @@ hands a line to another shell. What neosh adds is below.
   pickers (`Choose [1]:`, `[Y/n]`). `--yes` asks nothing, as before.
   `my own`'s colours (NSH-76) are typed as `part=colour` either way.
 - NSH-51: `neosh --setup --look starship` or `--look neosh` makes the look choice
-  and skips the colour and model steps, keeping the palette and
-  plugins an earlier setup chose; with `--yes` it also writes without
+  and skips the colour, model, login shell and plugin steps, keeping the
+  palette and plugins an earlier setup chose; with `--yes` it also writes without
   asking, so it runs without a terminal.
 - NSH-73: `NEOSH_PROMPT` names the parts neosh's own prompt shows, read at
   each prompt, so setting it at the prompt shows at once: `user`, `host`
@@ -184,18 +184,20 @@ hands a line to another shell. What neosh adds is below.
   starship says how to install it, writes nothing and exits 1. `--setup --look starship` and
   `--preset <name>` choose it without questions; a preset starship does
   not have says so, naming them, and exits 2.
-- NSH-78: Setup asks nothing about plugins (amended 2026-12-03: the
-  step was one y/N for z, the only plugin neosh knows, that almost
-  everyone took). A first setup writes every plugin neosh knows by name
-  (NSH-69) in its block, `plugins=(z)`. Run again, it keeps what an
-  earlier setup chose: an earlier block with no `plugins` line, as one
-  that took none leaves, stays without. Plugins named outside the block
-  (a `plugins=` line of your own) are left alone. `--setup --plugins
-  '<names>'` chooses them (`''` for none; none writes no `plugins`
-  line), saying so when your own line leaves them alone; a name neosh
-  does not know says so, naming those it knows, and exits 2. When neosh
-  knows more than one plugin, the step can come back as a picker that
-  switches several on and off (NSH-102).
+- NSH-78: Setup's last step, `Suggested plugins`, offers each plugin
+  neosh knows by name (NSH-69, today z) with what it does (`z: jump to
+  folders you use often, as z proj`), asked yes or no (NSH-101), yes the
+  default, as zsh ships none and z is only suggested. Those taken are
+  written in the block as `plugins=(z)`; none taken writes no `plugins`
+  line. Run again, an earlier setup's choice is the default: an earlier
+  block with no `plugins` line, as one that took none leaves, makes it
+  no. `--yes` takes the defaults without asking. Plugins named outside
+  the block (a `plugins=` line of your own) are left alone: the step
+  says so and asks nothing. `--setup --plugins '<names>'` chooses them
+  without questions (`''` for none), keeping an earlier setup's when not
+  given; a name neosh does not know says so, naming those it knows, and
+  exits 2. When neosh knows more than one plugin, the step can become
+  one picker that switches several on and off (NSH-102).
 - NSH-79: (Struck: copying zsh's PATH and colours; NSH-81 finds neosh and navi.)
 - NSH-80: Setup's last step, and the installer's last question, is whether
   neosh is your login shell: the system's (`dscl` on macOS, `getent`

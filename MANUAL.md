@@ -67,7 +67,7 @@ navi's manual, `navi setup` and `navi usage`. This manual covers the shell.
   answers. In "my own", Space switches the part highlighted and Enter ends. An answered
   question shrinks to one line. With `NEOSH_SETUP_PLAIN=1`, `TERM=dumb` or no terminal,
   setup asks with typed lines instead.
-- Step 1 of 4, the look: neosh's own prompt (the default), your own pick of its parts,
+- Step 1 of 5, the look: neosh's own prompt (the default), your own pick of its parts,
   or starship.
   - neosh's own prompt draws round pills where the terminal has a Nerd Font's symbols:
     Ghostty always; Terminal.app once its font is one (setup offers it when one is
@@ -79,7 +79,7 @@ navi's manual, `navi setup` and `navi usage`. This manual covers the shell.
   - Choosing starship with none installed installs it: `brew install starship`, or with no
     Homebrew, starship's installer into `~/.local/bin`. If that fails, setup says how to
     install it and uses neosh's own prompt.
-- Step 2 of 4, colours: one of nine palettes (ocean, the default, aurora, glacier, sage,
+- Step 2 of 5, colours: one of nine palettes (ocean, the default, aurora, glacier, sage,
   desert, dusk, sakura, lavender, retro) or `ansi`, your terminal's own 16, each shown as a
   prompt in its colours. Written as `NEOSH_THEME=<name>` (nothing for ocean).
   - Then, in Terminal.app, iTerm2 or Ghostty (also inside tmux), setup offers the same
@@ -90,23 +90,24 @@ navi's manual, `navi setup` and `navi usage`. This manual covers the shell.
     Settings › Profiles); Ghostty gets the theme `~/.config/ghostty/themes/neosh`, used
     once you add `theme = neosh` to its config. A Nerd Font installed is set in the
     Terminal and iTerm2 profiles too.
-- Plugins are not asked about: the first setup adds `z` (see Plugins), written as
-  `plugins=(z)`; run again, setup keeps what an earlier one chose, so `--plugins ''` keeps
-  you without. If your `~/.neoshrc` names plugins itself, outside the markers, setup
-  leaves them alone. Setup also installs bash-completion@2 and carapace with Homebrew
-  when missing, without asking (see Tab completion).
-- Step 3 of 4, navi: runs `navi setup`, which asks once for the model that answers `?`. With no
+  Setup then installs bash-completion@2 and carapace with Homebrew when missing, without
+  asking (see Tab completion).
+- Step 3 of 5, navi: runs `navi setup`, which asks once for the model that answers `?`. With no
   `navi` on `$PATH`, it says how to install navi and goes on.
-- Step 4 of 4, your login shell: whether terminals should start neosh. No unless you say
+- Step 4 of 5, your login shell: whether terminals should start neosh. No unless you say
   yes; if neosh already is your login shell, it says so and asks nothing.
-- What setup would write is shown first and written only on yes.
+- Step 5 of 5, suggested plugins: each plugin neosh knows by name (today `z`, see
+  Plugins), yes by default, written as `plugins=(z)`. Run again, your earlier choice is
+  the default. If your `~/.neoshrc` names plugins itself, outside the markers, setup
+  leaves them alone.
+- What setup would write is shown after the last step and written only on yes.
 - It writes only between `# >>> neosh setup >>>` and `# <<< neosh setup <<<` in
   `~/.neoshrc`, replacing what an earlier setup wrote there and nothing else. Edit outside
   the markers freely.
 - Changes count from the next neosh, or after `source ~/.neoshrc`.
 - Without a terminal, `neosh --setup` says so and exits 1, unless every choice is given:
   `neosh --setup --look neosh --yes` (or `--look starship`) makes the look
-  choice, skips the colour and model steps (keeping plugins an earlier setup chose), and
+  choice, skips the other steps (keeping the palette and plugins an earlier setup chose), and
   writes without asking. `--plugins 'z'` (or `''` for none) chooses the plugins.
   `neosh --setup --theme dusk --yes` changes only the palette.
 

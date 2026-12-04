@@ -1,5 +1,5 @@
-//! Setup (NSH-47 to NSH-51): how the prompt looks, its colours,
-//! the model navi answers with, and the login shell, in the terminal,
+//! Setup (NSH-47 to NSH-51): how the prompt looks, its colours, the model
+//! navi answers with, the login shell and plugins, in the terminal,
 //! written to `~/.neoshrc` between markers.
 
 use crate::picker::{self, Menu, Row, View};
@@ -109,7 +109,7 @@ pub fn parse(args: &[String]) -> Result<Options, String> {
 /// NSH-47: offered when an interactive neosh starts with no `~/.neoshrc`.
 pub fn offer(rc: &Path) {
     println!("{}", bold("Welcome to neosh."));
-    println!("Start a line with ? to ask navi anything. Setup takes a minute: how the prompt\nlooks, its colours, the model navi answers ? with, and your login shell.");
+    println!("Start a line with ? to ask navi anything. Setup takes a minute: how the prompt\nlooks, its colours, the model navi answers ? with, your login shell and plugins.");
     let answer = if picker::plain() {
         ask("Set neosh up now? [Y]es, [l]ater, [n]ever: ")
     } else {
@@ -147,7 +147,7 @@ pub fn run(options: &Options, rc: &Path) -> i32 {
     // NSH-92: `--theme` alone changes only the palette.
     let theme_only = options.look.is_none() && options.theme.is_some();
     let before = std::fs::read_to_string(rc).unwrap_or_default();
-    let total = 4;
+    let total = 5;
     let step = std::cell::Cell::new(0);
     let head = |title: &str| {
         step.set(step.get() + 1);
@@ -241,23 +241,47 @@ pub fn run(options: &Options, rc: &Path) -> i32 {
     let theme = theme.filter(|t| t != DEFAULT.name);
     // NSH-93: an earlier setup's pill style is kept when not asked.
     let style = if steps { round.then(|| "round".to_string()) } else { setting_in(&before, "NEOSH_PROMPT_STYLE") };
-    // NSH-78: the plugins, not asked: an earlier setup's kept (none, if it
-    // took none), else every plugin neosh knows.
+    // NSH-95, NSH-96: what Tab completes from.
+    if steps {
+        completions();
+    }
+    // NSH-48: the model navi answers with, by navi's own setup.
+    if steps {
+        head("navi, which answers ?");
+        match find("navi") {
+            // navi's setup says itself when it leaves no model answering (SET-29).
+            Some(navi) => {
+                let _ = Command::new(navi).arg("setup").status();
+            }
+            None => println!("navi answers ? and is not installed. Install it, then run neosh --setup again:\n  {INSTALL_NAVI}"),
+        }
+    }
+    // NSH-80: neosh as the login shell, asked; no unless yes.
+    if steps {
+        head("Your login shell");
+        login_step();
+    }
+    // NSH-78: the plugins, asked last; an earlier setup's are kept when not
+    // asked, and are the defaults when asked.
     let plugins = match &options.plugins {
         _ if own_plugins(&before) => {
-            if options.plugins.is_some() && !theme_only {
+            if (steps || options.plugins.is_some()) && !theme_only {
+                if steps {
+                    head("Suggested plugins");
+                }
                 println!("{}", dim(&format!("· {} names its own plugins; they stay as they are.", tilde(rc))));
             }
             None
         }
         Some(names) => Some(names.clone()),
-        None if steps && block(&before).is_none() => Some(crate::plugins::KNOWN.iter().map(|(name, ..)| name.to_string()).collect()),
+        None if steps => {
+            head("Suggested plugins");
+            // Yes, unless an earlier setup's block left the plugin out.
+            let earlier = block(&before).map(|_| earlier_plugins(&before).unwrap_or_default());
+            Some(pick_plugins(earlier, options.yes))
+        }
         None => earlier_plugins(&before),
     };
-    // NSH-95, NSH-96: what Tab completes from.
-    if steps {
-        completions();
-    }
     // NSH-49
     let mut lines = match look {
         // NSH-92: `--theme` alone: the block as it was, with the palette.
@@ -339,22 +363,6 @@ pub fn run(options: &Options, rc: &Path) -> i32 {
             }
             println!("{}", dim(&format!("· Saved starship's preset {name} in {}.", tilde(path))));
         }
-    }
-    // NSH-48: the model navi answers with, by navi's own setup.
-    if steps {
-        head("navi, which answers ?");
-        match find("navi") {
-            // navi's setup says itself when it leaves no model answering (SET-29).
-            Some(navi) => {
-                let _ = Command::new(navi).arg("setup").status();
-            }
-            None => println!("navi answers ? and is not installed. Install it, then run neosh --setup again:\n  {INSTALL_NAVI}"),
-        }
-    }
-    // NSH-80: neosh as the login shell, asked; no unless yes.
-    if steps {
-        head("Your login shell");
-        login_step();
     }
     if terminal {
         println!("\n{}", bold("neosh is ready."));
@@ -572,6 +580,21 @@ fn own_plugins(rc: &str) -> bool {
 fn earlier_plugins(rc: &str) -> Option<Vec<String>> {
     let value = setting_in(rc, "plugins")?;
     Some(value.trim_matches(['(', ')']).split_whitespace().map(|w| w.trim_matches(['\'', '"']).to_string()).collect())
+}
+
+/// NSH-78: each plugin neosh knows, with what it does, asked in turn; yes
+/// unless an earlier setup left it out; `yes` takes that without asking.
+fn pick_plugins(earlier: Option<Vec<String>>, yes: bool) -> Vec<String> {
+    let mut taken = Vec::new();
+    for (name, repo, what) in crate::plugins::KNOWN {
+        let default = earlier.as_ref().is_none_or(|e| e.iter().any(|n| n == name));
+        println!("  {name}  {}", dim(&format!("{what} ({repo})")));
+        let question = format!("Add {name}? {} ", if default { "[Y/n]" } else { "[y/N]" });
+        if if yes { default } else { yes_no(&question, default) } {
+            taken.push(name.to_string());
+        }
+    }
+    taken
 }
 
 /// NSH-74: what an earlier setup set `name` to, from its `name=` line.
