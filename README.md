@@ -30,18 +30,23 @@ would not.
 curl -fsSL https://raw.githubusercontent.com/jeanno-labs/neosh/main/install.sh | sh
 ```
 
-This puts `neosh` in `~/.local/bin`: the prebuilt one from the latest
-[release](https://github.com/jeanno-labs/neosh/releases) for macOS (arm64 or
-Intel) or Linux (x86_64 or arm64), its sha256 checked. With no release for
-your machine, or with `-s -- --source`, it builds neosh from source, which
-needs [Rust](https://rustup.rs) and git. From a checkout, `./install.sh`
-builds the code you have.
+It checks your system first and lists what it found and how it will install
+what is missing, then installs, a line a step, and ends with a summary and
+what to type next. It puts `neosh` in `~/.local/bin`: the prebuilt one from
+the latest [release](https://github.com/jeanno-labs/neosh/releases) for macOS
+(arm64 or Intel) or Linux (x86_64 or arm64, glibc 2.35 or newer), its sha256
+checked. With no release for your machine, or with `-s -- --source`, it
+builds neosh from source, which needs [Rust](https://rustup.rs) and git. From
+a checkout, `./install.sh` builds the code you have.
 
-[navi](https://github.com/Jeanno-Labs/navi#navi-in-the-terminal), which needs
-Node 22 or newer, is put beside it when it isn't there yet
-(`NEOSH_INSTALL_NAVI=no` leaves it out). Run the installer again to update;
-`uninstall.sh` (same URL) removes neosh, changing your login shell back first. Then type `neosh`. At the end
-it asks whether neosh should be your login shell (no unless you say yes).
+What is missing of [navi](https://github.com/Jeanno-Labs/navi#navi-in-the-terminal)
+(with the Node 22 it needs), starship, fzf, carapace and bash-completion is
+installed too: with Homebrew when there is one, else into `~/.local/bin`
+without sudo, so a Raspberry Pi works as a Mac does
+(`NEOSH_INSTALL_NAVI=no` and `NEOSH_INSTALL_EXTRAS=no` leave them out). Run
+the installer again to update; `uninstall.sh` (same URL) removes neosh,
+changing your login shell back first. At the end it asks whether neosh
+should be your login shell (no unless you say yes).
 
 The first start offers setup (`neosh --setup` any time): how the prompt
 looks (neosh's own by default, your starship config, or a starship preset;

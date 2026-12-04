@@ -20,17 +20,20 @@ jobs:
             target
           key: neosh-${{ hashFiles('Cargo.lock') }}
 
+      # With tests/install.rs: install.sh on a Mac with Homebrew, a Raspberry
+      # Pi and x86_64 Linux without it, stood in for (NSH-128 to NSH-130).
       - run: cargo test
 
-      # The installer builds the release and installs only over a neosh.
+      # The installer builds the release and installs only over a neosh;
+      # navi and the extras are left out (NSH-129).
       - name: Install
         run: |
-          NEOSH_INSTALL_NAVI=no NEOSH_BIN_DIR="$RUNNER_TEMP/bin" ./install.sh
+          NEOSH_INSTALL_NAVI=no NEOSH_INSTALL_EXTRAS=no NEOSH_BIN_DIR="$RUNNER_TEMP/bin" ./install.sh
           "$RUNNER_TEMP/bin/neosh" -c 'test "$((6 * 7))" = 42'
           NEOSH_BIN_DIR="$RUNNER_TEMP/bin" ./install.sh --uninstall
           test ! -e "$RUNNER_TEMP/bin/neosh"
           # NSH-83: the runner's login shell is not neosh; no terminal, so nothing else goes.
-          NEOSH_INSTALL_NAVI=no NEOSH_BIN_DIR="$RUNNER_TEMP/bin" ./install.sh
+          NEOSH_INSTALL_NAVI=no NEOSH_INSTALL_EXTRAS=no NEOSH_BIN_DIR="$RUNNER_TEMP/bin" ./install.sh
           NEOSH_BIN_DIR="$RUNNER_TEMP/bin" ./uninstall.sh
           test ! -e "$RUNNER_TEMP/bin/neosh"
 
@@ -44,9 +47,9 @@ jobs:
           tar -czf "$rel/$asset" -C "$rel/pkg" neosh README.md LICENSE
           (cd "$rel" && shasum -a 256 "$asset" > "$asset.sha256")
           cd "$RUNNER_TEMP"
-          NEOSH_INSTALL_NAVI=no NEOSH_BIN_DIR="$RUNNER_TEMP/bin" NEOSH_RELEASE_URL="file://$rel" sh < "$GITHUB_WORKSPACE/install.sh" | tee out
+          NEOSH_INSTALL_NAVI=no NEOSH_INSTALL_EXTRAS=no NEOSH_BIN_DIR="$RUNNER_TEMP/bin" NEOSH_RELEASE_URL="file://$rel" sh < "$GITHUB_WORKSPACE/install.sh" | tee out
           grep -q 'Downloading neosh for aarch64-apple-darwin' out
           "$RUNNER_TEMP/bin/neosh" -c 'test "$((6 * 7))" = 42'
           echo 0000 > "$rel/$asset.sha256"
-          ! NEOSH_INSTALL_NAVI=no NEOSH_BIN_DIR="$RUNNER_TEMP/bin2" NEOSH_RELEASE_URL="file://$rel" sh < "$GITHUB_WORKSPACE/install.sh"
+          ! NEOSH_INSTALL_NAVI=no NEOSH_INSTALL_EXTRAS=no NEOSH_BIN_DIR="$RUNNER_TEMP/bin2" NEOSH_RELEASE_URL="file://$rel" sh < "$GITHUB_WORKSPACE/install.sh"
           test ! -e "$RUNNER_TEMP/bin2/neosh"

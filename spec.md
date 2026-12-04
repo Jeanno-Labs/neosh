@@ -40,8 +40,45 @@ hands a line to another shell. What neosh adds is below.
   what it needs (Node 22 or newer) when it is missing; neosh stays installed
   either way, and the installer says how to try again.
   `NEOSH_INSTALL_NAVI=no` leaves navi out and says how to install it.
-- NSH-86: `install.sh`'s last line, after the login shell question, is
-  what to type next: `Now type neosh to start it.`, bold in a terminal.
+  (Amended by NSH-130: with no Node 22, the installer installs it first;
+  navi's installer's own lines, its "Try it", are not shown.)
+- NSH-86: `install.sh` ends with what to do next, after the login shell
+  question and NSH-128's summary: `Next:`, bold in a terminal, then
+  numbered lines, each a command (bold) and what it does: `0.` the
+  `export PATH=…` line, only when the install folder is not on `PATH`;
+  `1. neosh`, start it (new terminals start it too, when it was made the
+  login shell); `2. ? what is in this folder`, ask navi, from inside
+  neosh. Nothing before it says to type `?` or use navi.
+- NSH-128: `install.sh` checks the system first and says what it found,
+  a row each: the system (OS and arch, the distribution, glibc on Linux),
+  Homebrew (whether there is one; with none, programs go in
+  `~/.local/bin` without sudo), apt on Linux (only said, never run),
+  what would need sudo (never run, only named), whether it runs over SSH,
+  then neosh and each program it installs (NSH-129), each found with its
+  version, or missing (or too old) with how it will be installed, and
+  git, curl and tar. Then it installs, a dim line for each step, each
+  failing alone: a line saying why and how to try again (`curl … | sh -s
+  -- --deps <name>`), the rest going on. It ends with a summary
+  (`Installed:`, `Already here:`, `Not installed:` with why), then NSH-86.
+  `--check` only says what it found and would do. `--deps <names>` installs
+  only those (navi, node, starship, fzf, carapace, bash-completion, font),
+  with no summary and no question, and exits 1 when one was not
+  installed. It is POSIX sh: dash runs it, piped from curl.
+- NSH-129: Besides navi (NSH-61), `install.sh` installs what neosh works
+  with when missing: starship (the prompt), fzf (NSH-113), carapace and
+  bash-completion (NSH-95, NSH-96). `NEOSH_INSTALL_EXTRAS=no` leaves them
+  out.
+- NSH-130: Each program is installed with Homebrew when there is one
+  (NSH-85), else without sudo: Node 22 from nodejs.org into
+  `~/.local/share/neosh-node`, linked into `~/.local/bin`; navi by its
+  installer into the install folder (`NAVI_BIN_DIR`); starship by its
+  installer (`-y -b ~/.local/bin`); fzf and carapace from their latest
+  GitHub release, checked against its checksums file. A program too old
+  counts as missing: Node before 22 (navi needs it), fzf before 0.48 (no
+  `--bash`), as apt's on Debian 12. What needs sudo is only said:
+  bash-completion (`sudo apt install bash-completion`), git, and on macOS
+  a Nerd Font without Homebrew. After installing, the program is looked
+  for again; not found is a failure, said.
 - NSH-64: Piped from curl, `install.sh` needs no Rust when there is a
   release for the machine: it downloads `neosh-<target>.tar.gz` for macOS
   (arm64, x86_64) or Linux (x86_64, arm64) from the latest GitHub release
@@ -49,7 +86,9 @@ hands a line to another shell. What neosh adds is below.
   `.sha256` beside it, and installs the neosh in it. A download that does
   not match, or holds no neosh, installs nothing and says so. With no
   release, no asset for the machine, or `--source`, it builds from source
-  as before; from a checkout it always builds the code there.
+  as before; from a checkout it always builds the code there. (Amended by
+  NSH-133: also on Linux with a glibc older than the release needs, or
+  when the downloaded neosh does not run.)
 - NSH-65: Pushing a tag `v<version>`, the version in `Cargo.toml`, makes a
   GitHub Release (`.github/workflows/release.yml`) of neosh built for each
   machine of NSH-64, each a tarball of the program, README and LICENSE with
@@ -58,6 +97,8 @@ hands a line to another shell. What neosh adds is below.
 - NSH-133: The Linux releases are built on Ubuntu 22.04 (x86_64 and arm64),
   so they need glibc 2.35 or newer, not the 2.39 a 24.04 build needs:
   Debian 12 and Raspberry Pi OS bookworm (glibc 2.36) run them.
+  `install.sh` builds from source on an older glibc, and when the
+  downloaded neosh does not run (`neosh --version` fails), saying so.
 
 ## Setup
 

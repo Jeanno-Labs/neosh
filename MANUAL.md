@@ -11,13 +11,30 @@ navi's manual, `navi setup` and `navi usage`. This manual covers the shell.
 
 - Install with the one-line
   `curl -fsSL https://raw.githubusercontent.com/jeanno-labs/neosh/main/install.sh | sh` from
-  neosh's README. It downloads the prebuilt neosh for your machine (macOS arm64 or x86_64,
-  Linux x86_64 or arm64) from the latest GitHub release and checks its sha256; this needs no
-  Rust. A download that does not match its sha256 installs nothing.
-- With no release for your machine, or with `--source` (`… | sh -s -- --source`), it builds
-  neosh from source instead, which needs Rust (rustup.rs) and git. From a checkout,
-  `./install.sh` always builds the code you have.
-- You need `navi` on your `$PATH` to ask anything (the installer adds it, see below).
+  neosh's README. It runs in any POSIX sh (dash on Debian too).
+- It checks your system first and lists what it found: the OS, distribution and glibc,
+  whether there is Homebrew, apt, what would need sudo (it never runs sudo), whether you are
+  on SSH, and each program below, found (with its version) or missing (or too old) with how
+  it will be installed. Then it installs, one line a step, and ends with a summary of what was
+  installed, what was already there, and what was not and why. `--check`
+  (`… | sh -s -- --check`) only shows the list.
+- neosh: the prebuilt one for your machine (macOS arm64 or x86_64, Linux x86_64 or arm64,
+  glibc 2.35 or newer, so Debian 12 and a Raspberry Pi on bookworm) from the latest GitHub
+  release, its sha256 checked; this needs no Rust. A download that does not match its
+  sha256 installs nothing.
+- With no release for your machine (or an older glibc), or with `--source`
+  (`… | sh -s -- --source`), it builds neosh from source instead, which needs Rust
+  (rustup.rs) and git. From a checkout, `./install.sh` always builds the code you have.
+- The programs neosh works with, each when missing: navi (which answers `?`) and the Node 22
+  it needs, starship (the prompt), fzf, carapace and bash-completion. With Homebrew it uses
+  Homebrew. Without, it needs no sudo: Node 22 from nodejs.org into
+  `~/.local/share/neosh-node`, navi's and starship's own installers, and fzf's and carapace's
+  GitHub releases (checksums checked), all into `~/.local/bin`. Node older than 22 and fzf
+  older than 0.48 (as apt's on Debian 12) count as missing. bash-completion without Homebrew
+  needs sudo, so it only says the command (`sudo apt install bash-completion`).
+- `NEOSH_INSTALL_NAVI=no` leaves navi out; `NEOSH_INSTALL_EXTRAS=no` leaves out starship,
+  fzf, carapace and bash-completion. One that fails says why and how to try just that one
+  again (`… | sh -s -- --deps fzf`); the rest go on.
 - It puts `neosh` in `~/.local/bin` (set `NEOSH_BIN_DIR` for elsewhere). Built from source
   when piped from curl, it clones the source to `~/.local/share/neosh` (set `NEOSH_SRC` for
   elsewhere).
@@ -32,15 +49,12 @@ navi's manual, `navi setup` and `navi usage`. This manual covers the shell.
   `~/neosh-uninstalled-<time>`, so a new install starts fresh, and whether to remove navi.
   `--yes` answers yes to all. `./install.sh --uninstall` removes only the program.
 - It replaces or removes only a neosh: if `~/.local/bin/neosh` is something else, it stops.
-- If `~/.local/bin` is not on your `PATH`, the installer says to add
-  `export PATH="$HOME/.local/bin:$PATH"` to your shell's startup file.
-- If `navi` is not installed, the installer installs it too, into the same directory, with
-  navi's own installer (it needs Node 22 or newer, and says so). `NEOSH_INSTALL_NAVI=no`
-  leaves navi out. If navi's install fails, neosh is still installed and the installer says
-  how to try again.
 - At the end it asks whether neosh should be your login shell (no unless you say yes;
   `NEOSH_LOGIN_SHELL=yes` or `no` answers without asking). Yes adds neosh to `/etc/shells`
   (sudo asks for your password) and runs `chsh`.
+- Last, `Next:` numbers what to type: `0.` the `export PATH="$HOME/.local/bin:$PATH"` line
+  (only when `~/.local/bin` is not on your `PATH`; add it to your shell's startup file too),
+  `1. neosh` to start it, `2. ? what is in this folder` to ask navi from inside neosh.
 
 ## Starting neosh
 
