@@ -528,6 +528,37 @@ fn autocd_cdspell_and_the_terminal_size_work_as_in_bash() {
     assert!(!history.iter().any(|l| l.contains("cd --") || l.contains("../..")), "{screen}");
 }
 
+// NSH-122, NSH-123, NSH-124
+#[test]
+fn every_cd_pushes_the_directory_left_and_cd_minus_n_goes_back() {
+    let home = Home::new("pushd");
+    for d in ["a", "b", "c"] {
+        std::fs::create_dir_all(home.0.join("work").join(d)).unwrap();
+    }
+    let screen = home.run(
+        &["cd a", "cd ../b", "../c", "dirs -v", "cd -2", "pwd", "dirs -v", "cd -", "cd -9", "@type cd -\t", "", "", "pwd", "exit"],
+        &[],
+    );
+    let lines: Vec<&str> = screen.lines().map(str::trim).collect();
+    let work = std::fs::canonicalize(home.0.join("work")).unwrap();
+    let at = |d: &str| work.join(d).display().to_string();
+    // Pushed once each, autocd too, the one now current left out, newest first.
+    let first = lines.iter().position(|l| l.starts_with("0  ")).unwrap();
+    assert_eq!(&lines[first..first + 4], [format!("0  {}", at("c")), format!("1  {}", at("b")), format!("2  {}", at("a")), format!("3  {}", work.display())], "{screen}");
+    // `cd -2` is the second of `dirs -v`, taken out and gone to; the one left pushed.
+    assert!(lines.contains(&at("a").as_str()), "{screen}");
+    let second = lines.iter().rposition(|l| l.starts_with("0  ")).unwrap();
+    assert_eq!(&lines[second..second + 4], [format!("0  {}", at("a")), format!("1  {}", at("c")), format!("2  {}", at("b")), format!("3  {}", work.display())], "{screen}");
+    // `cd -` as in bash: printed.
+    assert!(lines.contains(&at("c").as_str()), "{screen}");
+    assert!(screen.contains("cd: -9: directory stack index out of range"), "{screen}");
+    // Tab after `cd -`: the stack, numbered, each with its directory.
+    assert!(regex::Regex::new(&format!(r"1\s+{}", regex::escape(&at("a")))).unwrap().is_match(&screen), "{screen}");
+    assert!(regex::Regex::new(&format!(r"2\s+{}", regex::escape(&at("b")))).unwrap().is_match(&screen), "{screen}");
+    // Chosen with Enter, it goes there.
+    assert_eq!(lines.iter().filter(|l| **l == at("a")).count(), 2, "{screen}");
+}
+
 // NSH-47
 #[test]
 fn a_first_start_offers_setup_and_never_means_never() {

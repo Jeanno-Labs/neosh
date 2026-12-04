@@ -89,7 +89,8 @@ not what they hold.
 
 - bash's language and builtins: job control, history expansion (`!!`,
   `^old^new`), `set -o vi` (^E edits the line in `$EDITOR`), `CDPATH`, `shopt -s cdspell`; autocd on, so `..`
-  and `...` (`../..`) go up as in zsh.
+  and `...` (`../..`) go up as in zsh; every `cd` is remembered, so `cd -2`
+  (or `cd -` and Tab) goes back to where you were.
 - Tab completes as zsh does: commands' arguments with descriptions
   (carapace, bash-completion), any case, and inside names (`cd dl` finds
   `Downloads`).

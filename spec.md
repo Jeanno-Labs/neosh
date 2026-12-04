@@ -299,6 +299,22 @@ hands a line to another shell. What neosh adds is below.
   after `\`, in a comment or after a here-document's `<<` is left alone,
   as is one with more than dots (`a...b`, `wait...`). `...` alone so goes
   two up; history keeps the line as typed.
+- NSH-122: In an interactive neosh every `cd` that changes directory
+  pushes the one left on the directory stack, as zsh's `autopushd` with
+  `pushdignoredups`: autocd's (NSH-29) and `cd -` too, a directory never
+  twice nor the one now current, newest first in `dirs -v`, and no more
+  than `DIRSTACKSIZE` (zsh's, 20 when unset), the oldest dropped.
+  `pushd` and `popd` are bash's. `NEOSH_AUTOPUSHD=0` (or `off`) turns it
+  off.
+- NSH-123: In an interactive neosh, `cd -N` goes to the N-th directory of
+  `dirs -v`, as zsh's with `pushdminus`: `cd -1` the one before, `cd -2`
+  the one before that; it is taken out of the stack and the one left
+  pushed (NSH-122). One the stack does not have says `cd: -N: directory
+  stack index out of range` (status 1); `cd -0` stays. `cd -` is bash's.
+  bash has no `cd -N`; scripts keep bash's `cd`.
+- NSH-124: Tab after `cd -` offers the stack as zsh does: `-1`, `-2`… each
+  shown as its number with its directory beside it (`~` for home), those
+  starting with what is typed.
 - NSH-30: With `shopt -s cdspell` in an interactive neosh, a `cd` to a
   directory that is not there tries each part of the path with one
   character swapped, missing, extra or wrong (`cd ../bta` for `../beta`);

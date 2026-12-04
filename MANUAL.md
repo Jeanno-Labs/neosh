@@ -374,6 +374,11 @@ them; `z -x` forgets this directory. `plugin update` brings it up to date.
 - In vi mode, ^E opens the line in `$VISUAL` or `$EDITOR` (or `vi`); what you save comes back
   to the prompt, to run with Enter. In emacs mode ^E is still end of line; bind bash's
   `edit-and-execute-command` to a key (`bind '"\C-x": edit-and-execute-command'`) to edit and run.
+- Every `cd` remembers where you were, as zsh's `autopushd`: `dirs -v` lists the
+  directories, newest first, each once, up to 20 (`DIRSTACKSIZE` to change it). `cd -1` goes
+  back to the one before, `cd -2` the one before that, and `cd -` then Tab lists them,
+  numbered, to pick one. `cd -` still goes back and forth as in bash. `NEOSH_AUTOPUSHD=0`
+  in `~/.neoshrc` turns the remembering off.
 - `CDPATH`, `shopt -s autocd` and `shopt -s cdspell` work as in bash. autocd is on by default
   (`..` goes up), and with it `...` is `../..`, `....` is `../../..`, as in zsh setups;
   `shopt -u autocd` turns both off. `COLUMNS` and `LINES` are kept up to date.
