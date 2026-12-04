@@ -1,6 +1,8 @@
-//! History shared between the neosh sessions open at once, as zsh's
-//! `sharehistory` (NSH-121): each line goes to the history file at the next
-//! prompt, and the lines other sessions wrote since are read in then.
+//! History written as it runs, as zsh's `incappendhistory`, and with
+//! `NEOSH_SHARE_HISTORY=1` shared between the neosh sessions open at once,
+//! as zsh's `sharehistory` (NSH-121): each line goes to the history file at
+//! the next prompt, and when shared the lines other sessions wrote since are
+//! read in then.
 
 use std::fs::File;
 use std::io::{Read as _, Seek as _, SeekFrom, Write as _};
@@ -10,9 +12,9 @@ use std::path::{Path, PathBuf};
 
 use brush_core::history::{History, Item, ItemTimestamp};
 
-/// Whether `NEOSH_SHARE_HISTORY` leaves sharing on (anything but `0`, `off`, `no`).
+/// Whether `NEOSH_SHARE_HISTORY` turns sharing on (`1`, `on`, `yes`, `true`).
 pub fn on(value: Option<&str>) -> bool {
-    !matches!(value.map(str::trim), Some("0" | "off" | "no" | "false"))
+    matches!(value.map(str::trim), Some("1" | "on" | "yes" | "true"))
 }
 
 /// How far into the history file this session has read.
@@ -50,8 +52,9 @@ impl Shared {
         &self.path
     }
 
-    /// Appends `ours` and returns the whole lines others wrote since last time.
-    pub fn exchange(&mut self, ours: &str) -> std::io::Result<String> {
+    /// Appends `ours` and, when `read`, returns the lines others wrote since
+    /// last time; unread, they are passed over.
+    pub fn exchange(&mut self, ours: &str, read: bool) -> std::io::Result<String> {
         locked(&self.path.clone(), |file| {
             let meta = file.metadata()?;
             // Cut or moved over by another session: what it holds was seen.
@@ -63,9 +66,11 @@ impl Shared {
                 self.inode = meta.ino();
                 self.offset = meta.len();
             }
-            file.seek(SeekFrom::Start(self.offset))?;
             let mut bytes = Vec::new();
-            file.read_to_end(&mut bytes)?;
+            if read {
+                file.seek(SeekFrom::Start(self.offset))?;
+                file.read_to_end(&mut bytes)?;
+            }
             let theirs = String::from_utf8_lossy(&bytes).into_owned();
             if !ours.is_empty() {
                 file.write_all(ours.as_bytes())?;
@@ -105,12 +110,12 @@ pub fn parse(text: &str) -> Vec<Item> {
     items
 }
 
-/// This session's unwritten lines written, others' read in before them, so
-/// history is in the file's order and ↑ still finds this session's last line
-/// first. Each line is written once.
-pub fn sync(history: &mut History, shared: &mut Shared, stamps: bool) -> std::io::Result<()> {
+/// This session's unwritten lines written, each once; with `read`, others'
+/// read in before them, so history is in the file's order and ↑ still finds
+/// this session's last line first.
+pub fn sync(history: &mut History, shared: &mut Shared, stamps: bool, read: bool) -> std::io::Result<()> {
     let ours: Vec<Item> = history.iter().filter(|i| i.dirty).cloned().collect();
-    let theirs = parse(&shared.exchange(&text(&ours, stamps))?);
+    let theirs = parse(&shared.exchange(&text(&ours, stamps), read)?);
     if theirs.is_empty() {
         for item in ours {
             let _ = history.update_by_id(item.id, Item { dirty: false, ..item });
@@ -148,15 +153,15 @@ mod tests {
         let (mut a, mut b) = (Shared::new(&path), Shared::new(&path));
         let (mut ha, mut hb) = (History::default(), History::default());
         ha.add(Item::new("from a")).unwrap();
-        sync(&mut ha, &mut a, false).unwrap();
+        sync(&mut ha, &mut a, false, true).unwrap();
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "old\nfrom a\n");
         hb.add(Item::new("from b")).unwrap();
-        sync(&mut hb, &mut b, false).unwrap();
+        sync(&mut hb, &mut b, false, true).unwrap();
         assert_eq!(lines(&hb), ["from a", "from b"], "a's read in before b's own");
-        sync(&mut ha, &mut a, false).unwrap();
+        sync(&mut ha, &mut a, false, true).unwrap();
         assert_eq!(lines(&ha), ["from a", "from b"]);
         assert!(ha.iter().all(|i| !i.dirty), "written once");
-        sync(&mut ha, &mut a, false).unwrap();
+        sync(&mut ha, &mut a, false, true).unwrap();
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "old\nfrom a\nfrom b\n");
         std::fs::remove_file(&path).unwrap();
     }
@@ -170,10 +175,10 @@ mod tests {
         let mut item = Item::new("ls");
         item.timestamp = ItemTimestamp::from_timestamp(1_700_000_000, 0);
         h.add(item).unwrap();
-        sync(&mut h, &mut a, true).unwrap();
+        sync(&mut h, &mut a, true, true).unwrap();
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "#1700000000\nls\n");
         std::fs::OpenOptions::new().append(true).open(&path).unwrap().write_all(b"#1700000005\npwd\n").unwrap();
-        sync(&mut h, &mut a, true).unwrap();
+        sync(&mut h, &mut a, true, true).unwrap();
         assert_eq!(lines(&h), ["ls", "pwd"]);
         assert_eq!(h.iter().last().unwrap().timestamp.unwrap().timestamp(), 1_700_000_005);
         std::fs::remove_file(&path).unwrap();
@@ -187,10 +192,10 @@ mod tests {
         let mut s = Shared::new(&path);
         crate::histsize::trim_file(&path, 1).unwrap();
         let mut h = History::default();
-        sync(&mut h, &mut s, false).unwrap();
+        sync(&mut h, &mut s, false, true).unwrap();
         assert!(lines(&h).is_empty(), "{:?}", lines(&h));
         std::fs::OpenOptions::new().append(true).open(&path).unwrap().write_all(b"d\n").unwrap();
-        sync(&mut h, &mut s, false).unwrap();
+        sync(&mut h, &mut s, false, true).unwrap();
         assert_eq!(lines(&h), ["d"]);
         std::fs::remove_file(&path).unwrap();
     }
@@ -202,15 +207,36 @@ mod tests {
         let mut s = Shared::new(&path);
         std::fs::write(&path, "first\n").unwrap();
         let mut h = History::default();
-        sync(&mut h, &mut s, false).unwrap();
+        sync(&mut h, &mut s, false, true).unwrap();
         assert_eq!(lines(&h), ["first"]);
         std::fs::remove_file(&path).unwrap();
     }
 
     // NSH-121
     #[test]
-    fn sharing_is_on_unless_turned_off() {
-        assert!(on(None) && on(Some("1")) && on(Some("")));
-        assert!(!on(Some("0")) && !on(Some("off")) && !on(Some("no")));
+    fn unshared_lines_are_written_and_others_passed_over() {
+        let path = temp("unshared");
+        let (mut a, mut b) = (Shared::new(&path), Shared::new(&path));
+        let (mut ha, mut hb) = (History::default(), History::default());
+        ha.add(Item::new("from a")).unwrap();
+        sync(&mut ha, &mut a, false, false).unwrap();
+        hb.add(Item::new("from b")).unwrap();
+        sync(&mut hb, &mut b, false, false).unwrap();
+        assert_eq!(lines(&hb), ["from b"]);
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "from a\nfrom b\n");
+        // Shared from now on: only what is written after.
+        sync(&mut ha, &mut a, false, false).unwrap();
+        hb.add(Item::new("later b")).unwrap();
+        sync(&mut hb, &mut b, false, false).unwrap();
+        sync(&mut ha, &mut a, false, true).unwrap();
+        assert_eq!(lines(&ha), ["from a", "later b"]);
+        std::fs::remove_file(&path).unwrap();
+    }
+
+    // NSH-121
+    #[test]
+    fn sharing_is_off_unless_turned_on() {
+        assert!(!on(None) && !on(Some("0")) && !on(Some("")));
+        assert!(on(Some("1")) && on(Some("on")) && on(Some("yes")));
     }
 }

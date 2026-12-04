@@ -334,6 +334,12 @@ hands a line to another shell. What neosh adds is below.
   run, and is what history keeps; one naming no command says `event not
   found` (or `bad word specifier`, `substitution failed`) and runs nothing.
 
+- NSH-125: With `shopt -s histverify` (off by default, as in bash), a line
+  history expansion (NSH-24, NSH-32) changed is not printed and run: it
+  comes back at the prompt expanded, to edit, and Enter runs it (expanding
+  again, as bash does). History keeps what runs, not the line with `!`. In
+  navi mode it comes back as a question still.
+
 - NSH-32: After a history reference and its words, modifiers each after a
   `:` change what it names, as bash's do and in the order written: `h`
   drops the last `/` part, `t` keeps only it, `r` drops a `.suffix`, `e`
@@ -427,13 +433,15 @@ hands a line to another shell. What neosh adds is below.
   `HISTSIZE` and `HISTFILESIZE` are 10000 and `HISTCONTROL` is `ignoreboth`
   (zsh's `histignoredups` and `histignorespace`) when the environment does
   not set them; `~/.neoshrc` setting them wins.
-- NSH-121: History is shared by the neosh sessions open on the same file,
-  as zsh's `sharehistory`: at each prompt, the lines run since the last
-  are appended to the file (under a lock, each once, in bash's format) and
-  the lines other sessions appended since are read in, before this
-  session's own, so ↑ and ^R find them and ↑ still gives this session's
-  last line first. `NEOSH_SHARE_HISTORY=0` (or `off`) turns it off: the
-  file is then written at exit, as bash does.
+- NSH-121: An interactive neosh writes each line to the history file at
+  the next prompt, as zsh's `incappendhistory`, under a lock, each once,
+  in bash's format, so a window closed or killed loses none; the line
+  `exit` runs is written at exit. A running session's own history is not
+  changed by other sessions'. With `NEOSH_SHARE_HISTORY=1` (or `on`),
+  history is shared as zsh's `sharehistory`: at each prompt the lines
+  other sessions appended since are read in too, before this session's
+  own, so ↑ and ^R find them and ↑ still gives this session's last line
+  first.
 - NSH-9: `?` alone turns navi mode on (NSH-54), and when the command just
   run failed, asks navi why, and how to fix it (NSH-20), first. With no `navi` on `$PATH`, a line
   for navi says so and how to install it, and runs nothing.

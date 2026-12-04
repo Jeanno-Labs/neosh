@@ -303,6 +303,8 @@ struct WithNavi<IB: InputBackend> {
     away: Option<away::Navi>,
     /// NSH-121: how far this session has read the shared history file.
     shared: Option<share::Shared>,
+    /// NSH-125: a line history expansion made, to edit before it runs.
+    verify: Option<String>,
 }
 
 /// What neosh needs to mark commands for the recorder (NSH-36, NSH-40).
@@ -328,7 +330,7 @@ impl Marks {
 impl<IB: InputBackend> WithNavi<IB> {
     fn new(inner: IB) -> Self {
         let started = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-        Self { inner, recent: navi::Recent::default(), handed: None, piped: None, noted: false, took: None, suggested: None, offered: None, missed: None, retyped: None, substituted: bang::Memory::default(), settle: None, session: format!("neosh-{started}-{}", std::process::id()), marks: Marks::from_env(), hinted: 0, told_unrecorded: false, away: None, shared: None }
+        Self { inner, recent: navi::Recent::default(), handed: None, piped: None, noted: false, took: None, suggested: None, offered: None, missed: None, retyped: None, substituted: bang::Memory::default(), settle: None, session: format!("neosh-{started}-{}", std::process::id()), marks: Marks::from_env(), hinted: 0, told_unrecorded: false, away: None, shared: None, verify: None }
     }
 }
 
@@ -364,23 +366,23 @@ impl<IB: InputBackend> WithNavi<IB> {
 }
 
 impl<IB: InputBackend> WithNavi<IB> {
-    /// NSH-121: history shared with the other sessions on the same file,
-    /// unless `NEOSH_SHARE_HISTORY=0`; the file starts being read here.
+    /// NSH-121: each line written to the history file at the next prompt,
+    /// and with `NEOSH_SHARE_HISTORY=1` other sessions' lines read in.
     fn share<SE: brush_core::ShellExtensions>(&mut self, s: &mut brush_core::Shell<SE>) {
-        let path = s.history_file_path();
-        if !share::on(s.env_str("NEOSH_SHARE_HISTORY").as_deref()) || path.is_none() {
+        let Some(path) = s.history_file_path() else {
             self.shared = None;
             return;
-        }
-        let path = path.unwrap_or_default();
+        };
         let Some(shared) = self.shared.as_mut().filter(|sh| sh.path() == path) else {
+            // The file starts being followed here.
             self.shared = Some(share::Shared::new(&path));
             return;
         };
+        let read = share::on(s.env_str("NEOSH_SHARE_HISTORY").as_deref());
         let stamps = s.env().is_set("HISTTIMEFORMAT");
         let keep = histsize::limit(s.env_str("HISTSIZE").as_deref());
         if let Some(history) = s.history_mut() {
-            let _ = share::sync(history, shared, stamps);
+            let _ = share::sync(history, shared, stamps, read);
             if let Some(keep) = keep {
                 histsize::trim_list(history, keep);
             }
@@ -448,7 +450,7 @@ impl<IB: InputBackend> InputBackend for WithNavi<IB> {
                     settle(history, &line, keep, erase);
                 }
             }
-            // NSH-121: lines written as they run, other sessions' read in.
+            // NSH-121: lines written as they run; other sessions' read in when shared.
             if let Some(s) = guard.as_mut() {
                 self.share(s);
             }
@@ -577,6 +579,10 @@ impl<IB: InputBackend> InputBackend for WithNavi<IB> {
                 let end = command.len();
                 self.inner.set_read_buffer(command, end);
             }
+            if let Some(expanded) = self.verify.take() {
+                let end = expanded.len();
+                self.inner.set_read_buffer(expanded, end);
+            }
             // NSH-54: in navi mode the prompt ends in `?`.
             let in_mode = NAVI_MODE.load(Ordering::Relaxed);
             let again = if in_mode {
@@ -626,6 +632,12 @@ impl<IB: InputBackend> InputBackend for WithNavi<IB> {
                         if let Some(h) = guard.as_mut().and_then(|s| s.history_mut()) {
                             let _ = h.add(brush_core::history::Item::new(expanded));
                         }
+                        continue;
+                    }
+                    // NSH-125: with `shopt -s histverify`, back at the prompt to edit.
+                    Ok(Some(bang::Expanded { line: expanded, .. })) if guard.as_ref().is_some_and(|s| s.options().allow_modifying_history_substitution) => {
+                        let ours = in_mode && !ran_offered;
+                        self.verify = Some(if ours { expanded.strip_prefix('?').unwrap_or(&expanded).to_string() } else { expanded });
                         continue;
                     }
                     Ok(Some(bang::Expanded { line: expanded, .. })) => {

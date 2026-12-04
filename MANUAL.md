@@ -353,14 +353,17 @@ them; `z -x` forgets this directory. `plugin update` brings it up to date.
 - As in zsh setups (Oh My Zsh), `HISTSIZE` and `HISTFILESIZE` default to 10000 and
   `HISTCONTROL` to `ignoreboth` (no repeats, nothing typed with a space first). Set them in
   `~/.neoshrc` to change them.
-- History is shared between the neosh windows open at once, as zsh's `sharehistory`: each
-  line is written to the file at the next prompt, and another window's lines are found by
-  ↑ and ^R from its next prompt on (your own last line still comes first).
-  `NEOSH_SHARE_HISTORY=0` in `~/.neoshrc` turns it off: each window then writes its history
-  when it closes, as bash does.
+- Each line is written to the history file as soon as it has run (at the next prompt), as
+  zsh's `incappendhistory`, so closing a window, or killing it, loses nothing. A new window
+  finds every earlier window's lines; one already open keeps its own until it restarts.
+- `NEOSH_SHARE_HISTORY=1` in `~/.neoshrc` shares history between the windows open at once,
+  as zsh's `sharehistory`: another window's lines are found by ↑ and ^R from your next
+  prompt on (your own last line still comes first).
 - History expansion works as in bash: `!!`, `!n`, `!-n`, `!text`, `!?text?`, word designators
   (`!$`, `!^`, `!*`, `:n`), modifiers (`:h`, `:t`, `:r`, `:e`, `:s/old/new/`, `:p`, …) and
-  `^old^new`. The expanded line is printed, then run.
+  `^old^new`. The expanded line is printed, then run. With `shopt -s histverify` in
+  `~/.neoshrc` (zsh's `histverify`), it comes back at the prompt instead, to check or edit,
+  and Enter runs it.
 
 ## Bash compatibility
 

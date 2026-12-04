@@ -345,6 +345,24 @@ fn history_expands_as_in_bash() {
     assert!(!lines.iter().any(|l| l.ends_with("echo !$") && l.starts_with(char::is_numeric)), "{screen}");
 }
 
+// NSH-125
+#[test]
+fn with_histverify_an_expanded_line_comes_back_to_edit_before_it_runs() {
+    let home = Home::new("histverify");
+    let screen = home.run(&["shopt -s histverify", "echo one two", "echo !$", "@type  more", "", "^two^three", "", "?", "about !echo", "", "@esc", "history", "exit"], &[]);
+    let lines: Vec<&str> = screen.lines().map(str::trim).collect();
+    // Not printed nor run at once: back at the prompt, edited, then run.
+    assert!(!lines.contains(&"two"), "{screen}");
+    assert!(lines.contains(&"two more") && screen.contains("❯ echo two more"), "{screen}");
+    assert!(lines.contains(&"three more"), "{screen}");
+    // In navi mode the line comes back as a question still.
+    assert!(home.log().contains("-p about echo three more"), "{}\n{screen}", home.log());
+    // History keeps what ran, not the line with `!`.
+    let history: Vec<&str> = lines.iter().copied().filter(|l| l.starts_with(char::is_numeric)).collect();
+    assert!(history.iter().any(|l| l.ends_with("echo two more")), "{screen}");
+    assert!(!history.iter().any(|l| l.contains('!') || l.contains('^')), "{screen}");
+}
+
 // NSH-32
 #[test]
 fn history_modifiers_work_as_in_bash() {
@@ -433,31 +451,37 @@ fn history_ignores_a_repeat_and_a_spaced_line_by_default() {
 
 // NSH-121
 #[test]
-fn sessions_open_at_once_share_history_at_their_next_prompt() {
+fn each_line_is_written_as_it_runs_and_shared_when_asked() {
+    // Shared: ↑ from `true` finds the other session's line, run again.
     let home = Home::new("share");
-    let b = std::thread::scope(|scope| {
+    let (a, b) = std::thread::scope(|scope| {
         let b = scope.spawn(|| home.run(&["echo from-b", "@wait 5", "exit"], &[]));
         std::thread::sleep(std::time::Duration::from_millis(300));
-        let a = home.run(&["@wait 3", "true", "\x1b[A\x1b[A", "exit"], &[]);
+        let a = home.run(&["@wait 3", "true", "\x1b[A\x1b[A", "exit"], &[("NEOSH_SHARE_HISTORY", "1")]);
         (a, b.join().unwrap())
     });
-    let (a, b) = b;
-    // ↑ from `true`: the other session's line, run again.
-    assert!(a.lines().any(|l| l.trim() == "from-b"), "{a}");
-    assert!(a.contains("❯ echo from-b"), "{a}");
-    // Each line written once, as it ran.
+    assert!(a.lines().any(|l| l.trim() == "from-b") && a.contains("❯ echo from-b"), "{a}");
+    assert!(b.lines().any(|l| l.trim() == "from-b"), "{b}");
+    // Each line written once.
     let saved = std::fs::read_to_string(home.0.join(".neosh_history")).unwrap();
     assert_eq!(saved.matches("echo from-b").count(), 2, "{saved}");
-    assert!(b.lines().any(|l| l.trim() == "from-b"), "{b}");
-    // Off: written at exit only, and nothing read in.
+    // By default: written as it runs, so killed sessions lose nothing, but
+    // not read into another running session.
     let home = Home::new("share-off");
     let (a, _) = std::thread::scope(|scope| {
         let b = scope.spawn(|| home.run(&["echo from-b", "@wait 4", "exit"], &[]));
         std::thread::sleep(std::time::Duration::from_millis(300));
-        let a = home.run(&["@wait 3", "true", "\x1b[A\x1b[A", "exit"], &[("NEOSH_SHARE_HISTORY", "0")]);
+        let a = home.run(&["@wait 3", "true", "\x1b[A\x1b[A", "exit"], &[]);
         (a, b.join().unwrap())
     });
     assert!(!a.lines().any(|l| l.trim() == "from-b"), "{a}");
+    // drive.py kills each session at the end; `exit` is written by brush, the rest as run.
+    let saved = std::fs::read_to_string(home.0.join(".neosh_history")).unwrap();
+    assert!(saved.contains("echo from-b\n") && saved.contains("true\n"), "{saved}");
+    let home = Home::new("inc-append");
+    home.run(&["echo kept", "@wait 1"], &[]);
+    let saved = std::fs::read_to_string(home.0.join(".neosh_history")).unwrap_or_default();
+    assert_eq!(saved, "echo kept\n", "killed without exit: {saved}");
 }
 
 // NSH-28
