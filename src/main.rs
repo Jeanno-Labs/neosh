@@ -15,6 +15,7 @@ mod fg;
 mod histctl;
 mod histsize;
 mod navi;
+mod picker;
 mod plugins;
 mod profiles;
 mod prompt;

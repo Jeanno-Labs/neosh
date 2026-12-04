@@ -60,6 +60,13 @@ navi's manual, `navi setup` and `navi usage`. This manual covers the shell.
   Yes runs it, "later" asks again next time, and "never" stops asking.
 - `neosh --setup` runs it any time; run again, it changes what it set. (`neosh setup`
   without dashes runs a script named `setup`, as bash would.)
+- Each choice is a list, the highlighted row marked `❯`: Up and Down (or `k` and `j`)
+  move, Enter takes it, Esc keeps the default. A row's number takes it at once (or with
+  Enter when a longer number could follow), as do the letters offered first (`y`, `l`,
+  `n`). Yes/no questions show `Yes  No` on their line: Left and Right switch, `y` or `n`
+  answers. In "my own", Space switches the part highlighted and Enter ends. An answered
+  question shrinks to one line. With `NEOSH_SETUP_PLAIN=1`, `TERM=dumb` or no terminal,
+  setup asks with typed lines instead.
 - Step 1 of 5, the look: neosh's own prompt (the default), your own pick of its parts,
   or starship.
   - neosh's own prompt draws round pills where the terminal has a Nerd Font's symbols:

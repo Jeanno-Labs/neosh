@@ -92,6 +92,39 @@ hands a line to another shell. What neosh adds is below.
   with `NO_COLOR`). At the end it says neosh is ready and shows how to
   begin: `?what's in this folder`, `?` for navi mode, `neosh --setup` to
   change it.
+- NSH-100: On a terminal, each of setup's choices is a picker: the
+  question, then the options one per row, the one chosen starting `❯ `
+  and drawn bold in the palette's selection colour (reversed with
+  `NEOSH_THEME=ansi`, bold and reversed with `NO_COLOR`), the others
+  starting with two spaces; a row keeps what follows it (a dim
+  description, the prompt drawn in a palette). Up and Down (also `k`
+  and `j`, ^P and ^N) move, wrapping; Enter takes the row chosen; Esc
+  takes the one chosen first, what Enter alone gave before. These are:
+  whether to set up now (Yes, Later, Never), the look, the palette (each
+  highlighted in its own selection colour) and starship's preset (the
+  one chosen shown below the list as starship draws it). ^C ends setup
+  as before: neosh is interrupted.
+- NSH-101: What answered before still does: a row's number takes it, at
+  once when no longer number is a row, else with Enter; so do the
+  letters (`y`, `l`, `n`); an Enter typed with them, as `2⏎` was, is
+  theirs, not the next question's. A `[Y/n]` or `[y/N]` question is
+  asked on its line as `Yes  No`, the default chosen first: Left and
+  Right or Up and Down switch, `y` and `n` answer at once, Enter takes
+  the one chosen.
+- NSH-102: `my own`'s parts (NSH-74) are such a list, each marked `[x]`
+  or `[ ]`, the prompt shown below as it changes: Space switches the
+  part chosen, numbers switch theirs (`2 6⏎`, as before), and Enter or
+  Esc ends.
+- NSH-103: Once answered, a question's list gives way to one dim line,
+  the question and its answer (`Which palette? glacier`), so the screen
+  stays short. A list taller than the terminal scrolls within it, the
+  hint saying which row of how many. While choosing, the terminal is in
+  raw mode, the cursor hidden and long lines cut, not wrapped; all is
+  put back after, also on a panic or ^C.
+- NSH-104: With no terminal on stdin or stdout, `TERM=dumb` or
+  `NEOSH_SETUP_PLAIN=1`, setup asks by typed lines as before the
+  pickers (`Choose [1]:`, `[Y/n]`). `--yes` asks nothing, as before.
+  `my own`'s colours (NSH-76) are typed as `part=colour` either way.
 - NSH-51: `neosh --setup --look starship` or `--look neosh` makes the look choice
   and skips the colour, plugin and model steps, keeping the palette and
   plugins an earlier setup chose; with `--yes` it also writes without
@@ -112,8 +145,9 @@ hands a line to another shell. What neosh adds is below.
   setup chose), with the prompt shown below as it would be after a
   command that failed and took 12s. Typing numbers switches those parts,
   and the list and prompt are shown again; `dir` and `folder` exclude each
-  other. Enter ends it. The parts picked go in the list's order, the
-  directory, branch and `newline` on the left and the rest on the right.
+  other. Enter ends it (on a terminal, a picker: NSH-102). The parts
+  picked go in the list's order, the directory, branch and `newline` on
+  the left and the rest on the right.
   What is written (NSH-50) is the comment for neosh's own look and
   `NEOSH_PROMPT='…'`, unless the parts are the default ones.
 - NSH-75: `neosh --setup --prompt '<parts>'` chooses neosh's own look with

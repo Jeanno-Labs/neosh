@@ -22,6 +22,7 @@ Newest asks first. Done items move to the log at the bottom.
 - Low priority (deprioritized 2026-11-09): a Raycast release tag (neoai `raycast-v*`).
 
 ## Done
+- 2026-12-03: setup's choices are pickers: the options listed, the one chosen highlighted in the palette's selection colour, Up/Down and Enter, numbers and letters as before; `Yes  No` on the line for yes/no questions; each answered question left as one dim line; typed lines without a terminal or with `NEOSH_SETUP_PLAIN=1` (NSH-100 to NSH-104).
 - 2026-12-03: release v0.2.0 (pill prompt, nine palettes with Ocean the default, terminal profiles, zsh-like Tab completion).
 - 2026-12-03: neosh's own look: nine muted palettes, Ocean the default (`NEOSH_THEME`, `ansi` for the terminal's 16), one theme the prompt, highlighting, completion menu and navi's `?` all read (NSH-90 to NSH-92); the prompt in two lines of joined pills, left and right, `❯` below, collapsing to `❯ command` once run, and setup's default look (NSH-93); setup's colours step, and the palette as a Terminal, iTerm2 or Ghostty profile, asked (NSH-94).
 - 2026-12-03: Tab completes as zsh does: bash-completion loaded at start (lazily per program), carapace's candidates with descriptions in the menu, and zsh's matchers (any case, then inside the name, then letters in order, matches marked); setup installs bash-completion@2 and carapace; `NEOSH_COMPLETION=bash|off` (NSH-95 to NSH-99). About 24ms more to start; Tab 20 to 120ms.

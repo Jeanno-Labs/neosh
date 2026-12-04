@@ -2,6 +2,7 @@
 //! the model navi answers with, and the login shell, in the terminal,
 //! written to `~/.neoshrc` between markers.
 
+use crate::picker::{self, Menu, Row, View};
 use brush_interactive::theme::{DEFAULT, PALETTES, Palette, Theme};
 use std::io::{BufRead as _, IsTerminal as _, Write as _};
 use std::path::{Path, PathBuf};
@@ -109,7 +110,15 @@ pub fn parse(args: &[String]) -> Result<Options, String> {
 pub fn offer(rc: &Path) {
     println!("{}", bold("Welcome to neosh."));
     println!("Start a line with ? to ask navi anything. Setup takes a minute: how the prompt\nlooks, its colours, plugins, the model navi answers ? with, and your login shell.");
-    match ask("Set neosh up now? [Y]es, [l]ater, [n]ever: ").as_str() {
+    let answer = if picker::plain() {
+        ask("Set neosh up now? [Y]es, [l]ater, [n]ever: ")
+    } else {
+        // NSH-100: Yes, Later or Never, by the arrows or their letters.
+        let rows = [row("Yes", "", "Yes"), row("Later", &dim("asked next time"), "Later"), row("Never", &dim("not asked again; neosh --setup any time"), "Never")];
+        let menu = Menu::new(3, 0).shortcuts(&[('y', 0), ('l', 1), ('n', 2)]);
+        ["y", "l", "n"][picker::choose("Set neosh up now?", &rows, menu, &mut |_| Vec::new())].to_string()
+    };
+    match answer.as_str() {
         "" | "y" | "yes" => {
             let _ = run(&Options { at_start: true, ..Options::default() }, rc);
         }
@@ -145,16 +154,32 @@ pub fn run(options: &Options, rc: &Path) -> i32 {
         println!("\n{}", bold(&format!("Step {} of {total} · {title}", step.get())));
     };
     // NSH-49: the look, neosh's own the default (NSH-93).
+    let looks = [
+        ("neosh's own", "directory and branch; a failure, time taken, user@host and the time on the right"),
+        ("my own", "neosh's, with the parts and colours you pick"),
+        ("starship", "themes and icons, drawn by starship"),
+    ];
+    let plain = picker::plain();
     if steps {
         head("How the prompt looks");
-        println!("  1  neosh's own  {}", dim("directory and branch; a failure, time taken, user@host and the time on the right"));
-        println!("  2  my own       {}", dim("neosh's, with the parts and colours you pick"));
-        println!("  3  starship     {}", dim("themes and icons, drawn by starship"));
+        if plain {
+            for (i, (name, what)) in looks.iter().enumerate() {
+                println!("  {}  {name:<11}  {}", i + 1, dim(what));
+            }
+        }
     }
     let mut parts = options.parts.clone();
     let mut colors = options.colors.clone();
     let mut preset = options.preset.clone();
-    let mut look = options.look.unwrap_or_else(|| match if steps { ask("Choose [1]: ") } else { String::new() }.as_str() {
+    let choice = match () {
+        () if !steps => String::new(),
+        () if plain => ask("Choose [1]: "),
+        () => {
+            let rows: Vec<Row> = looks.iter().enumerate().map(|(i, (name, what))| row(&format!("{}  {name}", i + 1), &dim(what), name)).collect();
+            (picker::choose("Which look?", &rows, Menu::new(3, 0).numbered(1), &mut |_| Vec::new()) + 1).to_string()
+        }
+    };
+    let mut look = options.look.unwrap_or_else(|| match choice.as_str() {
         "2" if steps => {
             let picked = pick(&setting_in(&before, "NEOSH_PROMPT").unwrap_or_else(|| crate::prompt::DEFAULT_PARTS.into()), terminal);
             colors = pick_colors(&picked, setting_in(&before, "NEOSH_PROMPT_COLORS"), terminal);
@@ -580,6 +605,25 @@ fn setting_in(rc: &str, name: &str) -> Option<String> {
 fn pick(start: &str, terminal: bool) -> String {
     use crate::prompt::{PARTS, RIGHT, shown};
     let mut on: Vec<&str> = shown(Some(start)).0.into_iter().filter(|p| *p != RIGHT).collect();
+    let after = || format!("  {}", dim("After a command that failed and took 12s:"));
+    if !picker::plain() {
+        // NSH-102: the parts in a list, switched by Space or their numbers.
+        let title = "Which parts?";
+        let asked = picker::ask(title, Menu::new(PARTS.len(), 0).numbered(1).many(), false, &mut |switch, _| {
+            if let Some(part) = switch.and_then(|i| PARTS.get(i)) {
+                switch_part(&mut on, part.0);
+            }
+            let rows = PARTS.iter().enumerate().map(|(i, (part, what))| {
+                let mark = if on.contains(part) { "[x]" } else { "[ ]" };
+                row(&format!("{:>2} {mark} {part:<8}", i + 1), &dim(what), "")
+            });
+            let spec = arranged(&on);
+            View { rows: rows.collect(), footer: vec![String::new(), after(), preview(&shown(Some(&spec)).0, None, terminal)] }
+        });
+        let spec = arranged(&on);
+        picker::collapse(&asked, title, &spec);
+        return spec;
+    }
     println!("\nType numbers to switch parts on or off ({}), Enter when done.", dim("as 2 6"));
     loop {
         for (i, (part, what)) in PARTS.iter().enumerate() {
@@ -588,26 +632,30 @@ fn pick(start: &str, terminal: bool) -> String {
         }
         let spec = arranged(&on);
         let preview = preview(&shown(Some(&spec)).0, None, terminal);
-        println!("\n  {}\n{preview}\n", dim("After a command that failed and took 12s:"));
+        println!("\n{}\n{preview}\n", after());
         let answer = ask("Switch [Enter: done]: ");
         if answer.is_empty() {
             return spec;
         }
         for word in answer.split([' ', ',']).filter(|w| !w.is_empty()) {
             match word.parse::<usize>().ok().and_then(|n| PARTS.get(n.wrapping_sub(1))) {
-                Some((part, _)) => match on.iter().position(|p| p == part) {
-                    Some(at) => {
-                        on.remove(at);
-                    }
-                    None => {
-                        on.push(part);
-                        // The whole directory or its last folder, not both.
-                        let other = match *part { "dir" => Some("folder"), "folder" => Some("dir"), _ => None };
-                        on.retain(|p| Some(*p) != other);
-                    }
-                },
+                Some((part, _)) => switch_part(&mut on, part),
                 None => println!("{}", dim(&format!("· {word} is not one of the numbers"))),
             }
+        }
+    }
+}
+
+/// NSH-74: `part` switched on or off; the whole directory or its last folder, not both.
+fn switch_part(on: &mut Vec<&'static str>, part: &'static str) {
+    match on.iter().position(|p| *p == part) {
+        Some(at) => {
+            on.remove(at);
+        }
+        None => {
+            on.push(part);
+            let other = match part { "dir" => Some("folder"), "folder" => Some("dir"), _ => None };
+            on.retain(|p| Some(*p) != other);
         }
     }
 }
@@ -678,6 +726,7 @@ fn pick_theme(earlier: Option<&str>, round: bool, terminal: bool) -> String {
     let true_color = std::env::var("COLORTERM").is_ok_and(|c| c == "truecolor" || c == "24bit");
     println!("  {}", dim("The prompt, highlighting, completions and navi's ?, in one of these:"));
     let show = ["dir", "branch", "newline", "|", "user", "host", "time"];
+    let mut rows = Vec::new();
     for (i, name) in names.iter().enumerate() {
         let theme = match Palette::named(name) {
             _ if !terminal || std::env::var_os("NO_COLOR").is_some() => Theme::Plain,
@@ -687,7 +736,15 @@ fn pick_theme(earlier: Option<&str>, round: bool, terminal: bool) -> String {
         let drawn = sample(&show, None, theme, style(round), 0);
         let line = drawn.left.split('\n').next().unwrap_or_default().to_string();
         let what = if name == "ansi" { format!("  {}", dim("your terminal's own colours")) } else { String::new() };
-        println!("  {:>2}  {name:<9} {line} {}{what}", i + 1, drawn.right);
+        // NSH-100: each palette chosen is highlighted in its own selection colour.
+        rows.push(Row { paint: Some(picker::selection(theme)), ..row(&format!("{:>2}  {name:<9}", i + 1), &format!("{line} {}{what}", drawn.right), name) });
+    }
+    if !picker::plain() {
+        let at = picker::choose("Which palette?", &rows, Menu::new(names.len(), start).numbered(1), &mut |_| Vec::new());
+        return names[at].clone();
+    }
+    for r in &rows {
+        println!("  {} {}", r.label, r.extra);
     }
     loop {
         let answer = ask(&format!("Choose [{}]: ", start + 1));
@@ -878,6 +935,25 @@ fn pick_preset(bin: &Path, terminal: bool) -> Option<String> {
     let first = if config.exists() { format!("keep yours ({})", tilde(&config)) } else { "starship's own".to_string() };
     let scratch = std::env::temp_dir().join(format!("neosh-starship-{}.toml", std::process::id()));
     let mut chosen: Option<String> = None;
+    let colored = |shown: String| if terminal && std::env::var_os("NO_COLOR").is_none() { shown } else { strip_ansi(&shown) };
+    let after = |label: &str| format!("  {}", dim(&format!("{label}, after a command that failed and took 12s:")));
+    if !picker::plain() {
+        // NSH-100: the presets in a list, the one chosen shown below it.
+        println!("\n{}", dim("starship's presets; most need a Nerd Font in your terminal."));
+        let rows: Vec<Row> = std::iter::once(&first).chain(&names).enumerate().map(|(i, name)| row(&format!("{i:>2}  {name}"), "", name)).collect();
+        let mut seen: std::collections::HashMap<usize, String> = std::collections::HashMap::new();
+        let menu = Menu::new(rows.len(), 0).numbered(0);
+        let at = picker::choose("Which preset?", &rows, menu, &mut |at| {
+            let shown = seen.entry(at).or_insert_with(|| match names.get(at.wrapping_sub(1)) {
+                Some(name) if write_preset(bin, name, &scratch).is_ok() => colored(starship_preview(bin, Some(&scratch))),
+                _ => colored(starship_preview(bin, None)),
+            });
+            let label = if at == 0 { first.as_str() } else { names[at - 1].as_str() };
+            vec![String::new(), after(label), shown.trim_end().to_string()]
+        });
+        let _ = std::fs::remove_file(&scratch);
+        return at.checked_sub(1).map(|i| names[i].clone());
+    }
     println!("\nstarship's presets: type a number to see it, Enter to take the one shown. {}", dim("Most need a Nerd Font in your terminal."));
     loop {
         println!("  {:>2}  {first}", 0);
@@ -889,8 +965,7 @@ fn pick_preset(bin: &Path, terminal: bool) -> Option<String> {
             _ => starship_preview(bin, None),
         };
         let label = chosen.clone().unwrap_or(first.clone());
-        let shown = if terminal && std::env::var_os("NO_COLOR").is_none() { shown } else { strip_ansi(&shown) };
-        println!("\n  {}\n{shown}\n", dim(&format!("{label}, after a command that failed and took 12s:")));
+        println!("\n{}\n{}\n", after(&label), colored(shown));
         let answer = ask("Preset [Enter: take it]: ");
         if answer.is_empty() {
             let _ = std::fs::remove_file(&scratch);
@@ -1002,7 +1077,17 @@ fn ask(question: &str) -> String {
     answer.trim().to_lowercase()
 }
 
+/// A row of a picker: its label, what follows it, and the answer it gives.
+fn row(label: &str, extra: &str, answer: &str) -> Row {
+    Row { label: label.to_string(), extra: extra.to_string(), answer: answer.to_string(), paint: None }
+}
+
+/// `[Y/n]` questions; NSH-101: on a terminal, `Yes  No` on the question's line.
 fn yes_no(question: &str, default: bool) -> bool {
+    if !picker::plain() {
+        let asked = question.trim_end().trim_end_matches("[Y/n]").trim_end_matches("[y/N]").trim_end();
+        return picker::yes_no(asked, default);
+    }
     match ask(question).as_str() {
         "" => default,
         a => a.starts_with('y'),
