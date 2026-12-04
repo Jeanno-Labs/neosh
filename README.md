@@ -102,7 +102,8 @@ not what they hold.
   is rupa/z, installed from GitHub.
 - `precmd`/`preexec` hooks, `PROMPT_COMMAND`, `trap DEBUG` and `bind -x`
   work, so starship, zoxide, fzf and direnv use their bash setup.
-- History lives in `~/.neosh_history`; `HISTCONTROL`, `HISTIGNORE` and
+- History lives in `~/.neosh_history`, shared by the windows open at once
+  as in zsh (10000 lines, no repeats); `HISTCONTROL`, `HISTIGNORE` and
   `HISTSIZE` work as in bash.
 - `neosh -c`, scripts and stdin work as in bash. `-l` also reads `~/.profile`.
 

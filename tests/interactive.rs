@@ -405,7 +405,8 @@ fn history_is_as_long_as_histsize_and_histfilesize_say() {
     let earlier: String = (1..=20).map(|n| format!("echo {n}\n")).collect();
     std::fs::write(home.0.join(".neosh_history"), &earlier).unwrap();
     let screen = home.run(&["echo sizes $HISTSIZE $HISTFILESIZE", "exit"], &[]);
-    assert!(screen.lines().any(|l| l.trim() == "sizes 500 500"), "bash's defaults: {screen}");
+    // NSH-120: zsh setups' sizes, and ignoreboth.
+    assert!(screen.lines().any(|l| l.trim() == "sizes 10000 10000"), "{screen}");
     std::fs::write(home.0.join(".neosh_history"), &earlier).unwrap();
     let screen = home.run(&["history | wc -l", "exit"], &[("HISTSIZE", "5"), ("HISTFILESIZE", "3")]);
     assert!(screen.lines().any(|l| l.trim() == "5"), "{screen}");
@@ -414,6 +415,49 @@ fn history_is_as_long_as_histsize_and_histfilesize_say() {
     std::fs::write(home.0.join(".neosh_history"), &earlier).unwrap();
     home.run(&["exit"], &[("HISTFILESIZE", "-1")]);
     assert_eq!(std::fs::read_to_string(home.0.join(".neosh_history")).unwrap().lines().count(), 21, "below zero keeps all");
+}
+
+// NSH-120
+#[test]
+fn history_ignores_a_repeat_and_a_spaced_line_by_default() {
+    let home = Home::new("histdefaults");
+    let screen = home.run(&["echo $HISTCONTROL", "echo a", "echo a", " echo secret", "exit"], &[]);
+    assert!(screen.lines().any(|l| l.trim() == "ignoreboth"), "{screen}");
+    let saved = std::fs::read_to_string(home.0.join(".neosh_history")).unwrap();
+    assert_eq!(saved.lines().collect::<Vec<_>>(), ["echo $HISTCONTROL", "echo a", "exit"], "{saved}");
+    // The environment's own wins.
+    home.run(&["echo b", "echo b", "exit"], &[("HISTCONTROL", "")]);
+    let saved = std::fs::read_to_string(home.0.join(".neosh_history")).unwrap();
+    assert_eq!(saved.matches("echo b").count(), 2, "{saved}");
+}
+
+// NSH-121
+#[test]
+fn sessions_open_at_once_share_history_at_their_next_prompt() {
+    let home = Home::new("share");
+    let b = std::thread::scope(|scope| {
+        let b = scope.spawn(|| home.run(&["echo from-b", "@wait 5", "exit"], &[]));
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        let a = home.run(&["@wait 3", "true", "\x1b[A\x1b[A", "exit"], &[]);
+        (a, b.join().unwrap())
+    });
+    let (a, b) = b;
+    // ↑ from `true`: the other session's line, run again.
+    assert!(a.lines().any(|l| l.trim() == "from-b"), "{a}");
+    assert!(a.contains("❯ echo from-b"), "{a}");
+    // Each line written once, as it ran.
+    let saved = std::fs::read_to_string(home.0.join(".neosh_history")).unwrap();
+    assert_eq!(saved.matches("echo from-b").count(), 2, "{saved}");
+    assert!(b.lines().any(|l| l.trim() == "from-b"), "{b}");
+    // Off: written at exit only, and nothing read in.
+    let home = Home::new("share-off");
+    let (a, _) = std::thread::scope(|scope| {
+        let b = scope.spawn(|| home.run(&["echo from-b", "@wait 4", "exit"], &[]));
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        let a = home.run(&["@wait 3", "true", "\x1b[A\x1b[A", "exit"], &[("NEOSH_SHARE_HISTORY", "0")]);
+        (a, b.join().unwrap())
+    });
+    assert!(!a.lines().any(|l| l.trim() == "from-b"), "{a}");
 }
 
 // NSH-28

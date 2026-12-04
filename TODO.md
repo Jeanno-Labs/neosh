@@ -22,6 +22,7 @@ Newest asks first. Done items move to the log at the bottom.
 - Low priority (deprioritized 2026-11-09): a Raycast release tag (neoai `raycast-v*`).
 
 ## Done
+- 2026-12-04: history as the owner's zsh keeps it: 10000 lines, `ignoreboth`, and shared between open sessions at each prompt (`NEOSH_SHARE_HISTORY=0` off) (NSH-120, NSH-121).
 - 2026-12-03: setup's plugins step is last, "Step 5 of 5 · Suggested plugins", yes/no per plugin (z), an earlier choice the default; what setup writes is still saved after the colours step, and the plugins answer updates it (NSH-78, NSH-50). (Briefly removed the same day: z is suggested, not shipped.)
 - 2026-12-03: setup's choices are pickers: the options listed, the one chosen highlighted in the palette's selection colour, Up/Down and Enter, numbers and letters as before; `Yes  No` on the line for yes/no questions; each answered question left as one dim line; typed lines without a terminal or with `NEOSH_SETUP_PLAIN=1` (NSH-100 to NSH-104).
 - 2026-12-03: release v0.2.0 (pill prompt, nine palettes with Ocean the default, terminal profiles, zsh-like Tab completion).

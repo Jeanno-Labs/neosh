@@ -350,7 +350,14 @@ them; `z -x` forgets this directory. `plugin update` brings it up to date.
 - `HISTCONTROL` works as in bash: `ignorespace` (or `ignoreboth`) skips lines typed with a
   space first, so a secret stays out of history; `ignoredups` and `erasedups` drop
   duplicates. `HISTIGNORE` patterns skip matching lines.
-- `HISTSIZE` and `HISTFILESIZE` default to 500, as in bash.
+- As in zsh setups (Oh My Zsh), `HISTSIZE` and `HISTFILESIZE` default to 10000 and
+  `HISTCONTROL` to `ignoreboth` (no repeats, nothing typed with a space first). Set them in
+  `~/.neoshrc` to change them.
+- History is shared between the neosh windows open at once, as zsh's `sharehistory`: each
+  line is written to the file at the next prompt, and another window's lines are found by
+  ↑ and ^R from its next prompt on (your own last line still comes first).
+  `NEOSH_SHARE_HISTORY=0` in `~/.neoshrc` turns it off: each window then writes its history
+  when it closes, as bash does.
 - History expansion works as in bash: `!!`, `!n`, `!-n`, `!text`, `!?text?`, word designators
   (`!$`, `!^`, `!*`, `:n`), modifiers (`:h`, `:t`, `:r`, `:e`, `:s/old/new/`, `:p`, …) and
   `^old^new`. The expanded line is printed, then run.

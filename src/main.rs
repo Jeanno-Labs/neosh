@@ -21,6 +21,7 @@ mod profiles;
 mod prompt;
 mod record;
 mod setup;
+mod share;
 mod term;
 
 use std::io::{IsTerminal as _, Write as _};
@@ -194,14 +195,14 @@ async fn run(args: Args) -> Result<u8, ShellError> {
     if interactive && inherited.is_none() {
         shell.lock().await.env_mut().set_global("PS1", brush_core::ShellVariable::new(prompt::DEFAULT_PS1))?;
     }
-    // NSH-27: as long as bash's history, unless the environment says otherwise.
+    // NSH-120: history as zsh setups keep it, unless the environment says otherwise.
     if interactive {
         let mut s = shell.lock().await;
         // NSH-29: on as in zsh setups; the rc can `shopt -u autocd`.
         s.options_mut().auto_cd = true;
-        for name in ["HISTSIZE", "HISTFILESIZE"] {
+        for (name, value) in [("HISTSIZE", histsize::DEFAULT), ("HISTFILESIZE", histsize::DEFAULT), ("HISTCONTROL", histsize::CONTROL)] {
             if std::env::var_os(name).is_none() {
-                s.env_mut().set_global(name, brush_core::ShellVariable::new(histsize::DEFAULT))?;
+                s.env_mut().set_global(name, brush_core::ShellVariable::new(value))?;
             }
         }
     }
@@ -300,6 +301,8 @@ struct WithNavi<IB: InputBackend> {
     told_unrecorded: bool,
     /// NSH-62: navi, sent to the background with ^Z, working on.
     away: Option<away::Navi>,
+    /// NSH-121: how far this session has read the shared history file.
+    shared: Option<share::Shared>,
 }
 
 /// What neosh needs to mark commands for the recorder (NSH-36, NSH-40).
@@ -325,7 +328,7 @@ impl Marks {
 impl<IB: InputBackend> WithNavi<IB> {
     fn new(inner: IB) -> Self {
         let started = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
-        Self { inner, recent: navi::Recent::default(), handed: None, piped: None, noted: false, took: None, suggested: None, offered: None, missed: None, retyped: None, substituted: bang::Memory::default(), settle: None, session: format!("neosh-{started}-{}", std::process::id()), marks: Marks::from_env(), hinted: 0, told_unrecorded: false, away: None }
+        Self { inner, recent: navi::Recent::default(), handed: None, piped: None, noted: false, took: None, suggested: None, offered: None, missed: None, retyped: None, substituted: bang::Memory::default(), settle: None, session: format!("neosh-{started}-{}", std::process::id()), marks: Marks::from_env(), hinted: 0, told_unrecorded: false, away: None, shared: None }
     }
 }
 
@@ -355,6 +358,31 @@ impl<IB: InputBackend> WithNavi<IB> {
                     s.set_last_exit_status(0);
                 }
                 self.away = Some(n);
+            }
+        }
+    }
+}
+
+impl<IB: InputBackend> WithNavi<IB> {
+    /// NSH-121: history shared with the other sessions on the same file,
+    /// unless `NEOSH_SHARE_HISTORY=0`; the file starts being read here.
+    fn share<SE: brush_core::ShellExtensions>(&mut self, s: &mut brush_core::Shell<SE>) {
+        let path = s.history_file_path();
+        if !share::on(s.env_str("NEOSH_SHARE_HISTORY").as_deref()) || path.is_none() {
+            self.shared = None;
+            return;
+        }
+        let path = path.unwrap_or_default();
+        let Some(shared) = self.shared.as_mut().filter(|sh| sh.path() == path) else {
+            self.shared = Some(share::Shared::new(&path));
+            return;
+        };
+        let stamps = s.env().is_set("HISTTIMEFORMAT");
+        let keep = histsize::limit(s.env_str("HISTSIZE").as_deref());
+        if let Some(history) = s.history_mut() {
+            let _ = share::sync(history, shared, stamps);
+            if let Some(keep) = keep {
+                histsize::trim_list(history, keep);
             }
         }
     }
@@ -419,6 +447,10 @@ impl<IB: InputBackend> InputBackend for WithNavi<IB> {
                 if let Some(history) = guard.as_mut().and_then(|s| s.history_mut()) {
                     settle(history, &line, keep, erase);
                 }
+            }
+            // NSH-121: lines written as they run, other sessions' read in.
+            if let Some(s) = guard.as_mut() {
+                self.share(s);
             }
             if let (Some((line, dir, at)), Some(s)) = (self.handed.take(), guard.as_mut()) {
                 let took = at.elapsed();

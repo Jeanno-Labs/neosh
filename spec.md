@@ -404,10 +404,20 @@ hands a line to another shell. What neosh adds is below.
   still runs, and is never written to the history file.
 - NSH-27: History is as long as bash's: `HISTSIZE` lines in the shell
   (↑, `history`, `!n`) and `HISTFILESIZE` in the history file, oldest
-  dropped first, both 500 when neither the environment nor `~/.neoshrc`
-  sets them, as bash's are. A value below zero, or not a number, keeps
-  everything; `HISTFILESIZE` is applied when the shell exits, a timestamp
-  line (`HISTTIMEFORMAT`) going with its command.
+  dropped first (their defaults are NSH-120's). A value below zero, or not
+  a number, keeps everything; `HISTFILESIZE` is applied when the shell
+  exits, a timestamp line (`HISTTIMEFORMAT`) going with its command.
+- NSH-120: An interactive neosh keeps history as zsh setups (Oh My Zsh) do:
+  `HISTSIZE` and `HISTFILESIZE` are 10000 and `HISTCONTROL` is `ignoreboth`
+  (zsh's `histignoredups` and `histignorespace`) when the environment does
+  not set them; `~/.neoshrc` setting them wins.
+- NSH-121: History is shared by the neosh sessions open on the same file,
+  as zsh's `sharehistory`: at each prompt, the lines run since the last
+  are appended to the file (under a lock, each once, in bash's format) and
+  the lines other sessions appended since are read in, before this
+  session's own, so ↑ and ^R find them and ↑ still gives this session's
+  last line first. `NEOSH_SHARE_HISTORY=0` (or `off`) turns it off: the
+  file is then written at exit, as bash does.
 - NSH-9: `?` alone turns navi mode on (NSH-54), and when the command just
   run failed, asks navi why, and how to fix it (NSH-20), first. With no `navi` on `$PATH`, a line
   for navi says so and how to install it, and runs nothing.
