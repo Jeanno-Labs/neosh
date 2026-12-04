@@ -9,9 +9,39 @@ use brush_core::commands::{CommandArg, ExecutionContext};
 use brush_core::ExecutionResult;
 use crate::errors::Extensions as SE;
 
-/// NSH-69: plugins known by a short name, the repo each is, and what it
+/// NSH-69: a plugin known by a short name: the project it is, whether it
+/// is a program (NSH-113) rather than a repo cloned (NSH-67), and what it
 /// does (as setup offers it, NSH-78).
-pub const KNOWN: &[(&str, &str, &str)] = &[("z", "rupa/z", "jump to folders you use often, as z proj")];
+pub struct Known {
+    pub name: &'static str,
+    pub project: &'static str,
+    pub program: bool,
+    pub what: &'static str,
+}
+
+pub const KNOWN: &[Known] = &[
+    Known { name: "z", project: "rupa/z", program: false, what: "jump to folders you use often, as z proj" },
+    Known { name: "fzf", project: "junegunn/fzf", program: true, what: "fuzzy finder: ^R searches history, ^T pastes a path, Alt-C goes to a folder" },
+];
+
+/// NSH-113: fzf's own bash setup (`fzf --bash`, its keys), after the
+/// defaults the owner's zsh has, each where rg is there and it is unset.
+const FZF: &str = r#"if command -v rg >/dev/null 2>&1; then
+  [[ -n ${FZF_DEFAULT_COMMAND+x} ]] || export FZF_DEFAULT_COMMAND='rg --files'
+  [[ -n ${FZF_DEFAULT_OPTS+x} ]] || export FZF_DEFAULT_OPTS='-m --height 50% --border'
+fi
+eval "$({fzf} --bash)""#;
+
+/// NSH-113: fzf's Alt-C for bash is a readline macro, which neosh's line
+/// editor cannot play; it becomes a command that goes to the folder, as
+/// zsh's does. Only while the macro is fzf's.
+const FZF_ALT_C: &str = r#"if declare -F __fzf_cd__ >/dev/null && [[ $(bind -s 2>/dev/null) == *__fzf_cd__* ]]; then
+  __neosh_fzf_cd() { local to; to=$(__fzf_cd__) && eval "$to"; }
+  bind -r '\ec'
+  bind -m emacs-standard -x '"\ec": __neosh_fzf_cd'
+  bind -m vi-command -x '"\ec": __neosh_fzf_cd'
+  bind -m vi-insert -x '"\ec": __neosh_fzf_cd'
+fi"#;
 
 /// What each loaded plugin was, and where it came from, for `plugin list`.
 static LOADED: Mutex<Vec<(String, String)>> = Mutex::new(Vec::new());
@@ -21,12 +51,14 @@ pub enum Source {
     Path(PathBuf),
     /// A repo: where to clone it from, and its `owner/repo` name.
     Repo { url: String, name: String },
+    /// NSH-113: a program, installed with Homebrew, whose shell setup is loaded.
+    Program(&'static str),
 }
 
 /// NSH-66: what an entry names; `None` when it is none of these.
 pub fn source_of(entry: &str, home: Option<&Path>) -> Option<Source> {
-    if let Some((_, repo, _)) = KNOWN.iter().find(|(n, ..)| *n == entry) {
-        return source_of(repo, home);
+    if let Some(known) = KNOWN.iter().find(|k| k.name == entry) {
+        return if known.program { Some(Source::Program(known.name)) } else { source_of(known.project, home) };
     }
     if let Some(rest) = entry.strip_prefix("~/") {
         return home.map(|h| Source::Path(h.join(rest)));
@@ -93,7 +125,7 @@ pub async fn load(shell: &mut brush_core::Shell<SE>) {
     for entry in entries(shell) {
         let file = match source_of(&entry, home.as_deref()) {
             None => {
-                say(&format!("plugin {entry}: no such plugin (known: {}; or a path, or owner/repo)", KNOWN.iter().map(|(n, ..)| *n).collect::<Vec<_>>().join(", ")));
+                say(&format!("plugin {entry}: no such plugin (known: {}; or a path, or owner/repo)", KNOWN.iter().map(|k| k.name).collect::<Vec<_>>().join(", ")));
                 continue;
             }
             Some(Source::Path(path)) if path.is_dir() => match file_in(&path) {
@@ -103,6 +135,16 @@ pub async fn load(shell: &mut brush_core::Shell<SE>) {
                     continue;
                 }
             },
+            Some(Source::Program(name)) => {
+                let Some(bin) = program(shell, name) else { continue };
+                let script = FZF.replace("{fzf}", &format!("'{}'", bin.display().to_string().replace('\'', r"'\''")));
+                let params = shell.default_exec_params();
+                match shell.run_string(script, &brush_core::SourceInfo::from(name), &params).await {
+                    Ok(_) => LOADED.lock().unwrap_or_else(|e| e.into_inner()).push((entry.clone(), bin.display().to_string())),
+                    Err(e) => say(&format!("plugin {entry}: {e}")),
+                }
+                continue;
+            }
             Some(Source::Path(path)) if path.is_file() => path,
             Some(Source::Path(path)) => {
                 say(&format!("plugin {entry}: {} is not there", path.display()));
@@ -145,6 +187,38 @@ pub async fn load(shell: &mut brush_core::Shell<SE>) {
             Err(e) => say(&format!("plugin {entry}: {e}")),
         }
     }
+}
+
+/// NSH-113: the program a plugin is, installed with Homebrew when it is
+/// not on the shell's `PATH`; none, said, when it cannot be.
+fn program(shell: &brush_core::Shell<SE>, name: &str) -> Option<PathBuf> {
+    if let Some(bin) = shell.find_first_executable_in_path(name) {
+        return Some(bin);
+    }
+    let path = shell.env_str("PATH").map(|p| p.into_owned()).unwrap_or_default();
+    let Some(brew) = crate::setup::native_brew(cfg!(all(target_os = "macos", target_arch = "aarch64")), std::env::split_paths(&path).map(|d| d.join("brew")).filter(|p| p.is_file())) else {
+        say(&format!("plugin {name}: {name} is not installed; install it (brew install {name}) and open a new neosh"));
+        return None;
+    };
+    say(&format!("installing plugin {name} with Homebrew…"));
+    let beside = brew.parent().map(|d| d.join(name)).filter(|p| p.is_file());
+    match crate::setup::brew_install(&brew, &[name]).then(|| shell.find_first_executable_in_path(name).or(beside)).flatten() {
+        Some(bin) => Some(bin),
+        None => {
+            say(&format!("plugin {name}: brew could not install {name}; starting without it"));
+            None
+        }
+    }
+}
+
+/// NSH-113: fzf's Alt-C made to work, however fzf was loaded (by
+/// `plugins`, or `eval "$(fzf --bash)"` in the rc).
+pub async fn fzf_keys(shell: &mut brush_core::Shell<SE>) {
+    if shell.func_mut("__fzf_cd__").is_none() {
+        return;
+    }
+    let params = shell.default_exec_params();
+    let _ = shell.run_string(FZF_ALT_C.to_string(), &brush_core::SourceInfo::from("neosh"), &params).await;
 }
 
 fn content(_name: &str, kind: ContentType, _options: &ContentOptions) -> Result<String, brush_core::Error> {
@@ -232,6 +306,8 @@ mod tests {
             source_of("z", Some(home)),
             Some(Source::Repo { url: "https://github.com/rupa/z.git".into(), name: "rupa/z".into() })
         );
+        // NSH-113: fzf is a program, not a repo.
+        assert_eq!(source_of("fzf", Some(home)), Some(Source::Program("fzf")));
         assert_eq!(source_of("~/x/p", Some(home)), Some(Source::Path("/h/x/p".into())));
         assert_eq!(source_of("/opt/p.sh", Some(home)), Some(Source::Path("/opt/p.sh".into())));
         assert_eq!(source_of("./p", Some(home)), Some(Source::Path("./p".into())));

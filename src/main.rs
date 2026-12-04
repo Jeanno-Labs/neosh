@@ -206,6 +206,17 @@ async fn run(args: Args) -> Result<u8, ShellError> {
             }
         }
     }
+    // NSH-113: the line editor, made before the startup files run, so `bind`
+    // in them (fzf's keys) binds; brush's `bind` does nothing without it.
+    let ui = brush_interactive::UIOptions { terminal_shell_integration: true, ..Default::default() };
+    let mut editor = if interactive {
+        brush_interactive::set_completes(completes);
+        // NSH-96 to NSH-98: carapace's candidates and zsh's matchers.
+        brush_interactive::set_aids(complete::aids());
+        Some(WithNavi::new(brush_interactive::ReedlineInputBackend::new(&ui, &shell)?))
+    } else {
+        None
+    };
     shell.lock().await.load_config(&profile, &rc).await?;
     // NSH-1: a terminal starts neosh as a login shell, which bash's rules give
     // only the profile; ~/.neoshrc runs after it, as zsh runs ~/.zshrc.
@@ -227,6 +238,10 @@ async fn run(args: Args) -> Result<u8, ShellError> {
     // NSH-66: what `plugins=(…)` in the rc names, once the rc has run.
     if interactive && !args.norc {
         plugins::load(&mut *shell.lock().await).await;
+    }
+    // NSH-113: fzf's Alt-C, loaded either way, as neosh can play it.
+    if interactive {
+        plugins::fzf_keys(&mut *shell.lock().await).await;
     }
     // NSH-108: `starship init bash` (or a PS1 of starship's) in the rc:
     // neosh draws starship itself, with starship's own config.
@@ -266,14 +281,9 @@ async fn run(args: Args) -> Result<u8, ShellError> {
             return Ok(127);
         }
         shell.lock().await.run_script(std::path::Path::new(script), args.rest.iter().skip(1)).await?;
-    } else if interactive {
-        // NSH-18: VS Code's command marks, where brush finds them supported.
-        let ui = brush_interactive::UIOptions { terminal_shell_integration: true, ..Default::default() };
-        brush_interactive::set_completes(completes);
-        // NSH-96 to NSH-98: carapace's candidates and zsh's matchers.
-        brush_interactive::set_aids(complete::aids());
-        let mut input = WithNavi::new(brush_interactive::ReedlineInputBackend::new(&ui, &shell)?);
-        brush_interactive::InteractiveShell::new(&shell, &mut input, &(&ui).into())?.run_interactively().await?;
+    } else if let Some(input) = &mut editor {
+        // NSH-18: VS Code's command marks, where brush finds them supported (`ui`).
+        brush_interactive::InteractiveShell::new(&shell, input, &(&ui).into())?.run_interactively().await?;
         // NSH-27: the file as long as HISTFILESIZE says, now history is written.
         let s = shell.lock().await;
         if let (Some(file), Some(keep)) = (s.env_str("HISTFILE"), histsize::limit(s.env_str("HISTFILESIZE").as_deref())) {

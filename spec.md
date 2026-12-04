@@ -155,7 +155,7 @@ hands a line to another shell. What neosh adds is below.
   not have says so, naming them, and exits 2. (Amended by NSH-108: setup
   no longer writes `starship init bash`; neosh runs starship itself.)
 - NSH-78: Setup's last step, `Suggested plugins`, offers each plugin
-  neosh knows by name (NSH-69, today z) with what it does (`z: jump to
+  neosh knows by name (NSH-69, today z then fzf) with what it does (`z: jump to
   folders you use often, as z proj`), asked yes or no (NSH-101), yes the
   default, as zsh ships none and z is only suggested. Those taken are
   put in the block written earlier (NSH-50) as `plugins=(z)`, said in a
@@ -168,7 +168,9 @@ hands a line to another shell. What neosh adds is below.
   says so and asks nothing. `--setup --plugins '<names>'` chooses them
   without questions (`''` for none), keeping an earlier setup's when not
   given; a name neosh does not know says so, naming those it knows, and
-  exits 2.
+  exits 2. (Amended by NSH-113: fzf is offered after z, yes the default;
+  a program taken but not installed is installed with Homebrew, or a dim
+  line says how.)
 - NSH-79: (Struck: copying zsh's PATH and colours; NSH-81 finds neosh and navi.)
 - NSH-80: Setup's last step, and the installer's last question, is whether
   neosh is your login shell: the system's (`dscl` on macOS, `getent`
@@ -675,7 +677,7 @@ navi where it is; navi reads it only when the question needs it.
   each line starts in insert mode, Esc goes to normal mode (`0`, `w`, `cw`,
   `dd`, `x`, `p`, `u`, …) and Enter runs it there too. Insert mode keeps
   emacs mode's keys, so `bind -x` (fzf's ^R), Tab completion, ^A and ^E
-  work while inserting. The cursor is a bar while inserting and a block in normal
+  work while inserting. `bind` in `~/.neoshrc` binds (NSH-113). The cursor is a bar while inserting and a block in normal
   mode, and the terminal's own while a command runs. `set -o emacs` goes
   back; each of the two turns the other off, as in bash. Put `set -o vi`
   in `~/.neoshrc` to start that way.
@@ -694,7 +696,7 @@ navi where it is; navi reads it only when the question needs it.
 - NSH-66: `plugins=(…)` in `~/.neoshrc` names what to load, in order, once
   the rc has run: an interactive neosh only, as the rc is. Each entry is
   one of:
-  - a plugin known by a short name (`z`, NSH-69);
+  - a plugin known by a short name (`z`, `fzf`, NSH-69);
   - a path (`~/x`, `/x`, `./x`): a `.sh` or `.bash` file, or a folder,
     whose `<folder>.plugin.sh`, `<folder>.plugin.bash`, `plugin.sh`,
     `init.sh` or `<folder>.sh` is sourced;
@@ -711,12 +713,25 @@ navi where it is; navi reads it only when the question needs it.
   line naming the entry; the others still load and the shell starts.
   `plugin list` shows each loaded plugin and where it came from; `plugin`
   alone says how to use it.
-- NSH-69: Short names neosh knows, each a repo cloned as NSH-67 says:
-  `z` is rupa/z (github.com/rupa/z), installed and run as it is, so `z`
-  is that `z`: it records directories in `~/.z` and `z <words>` goes to
-  the best match. A short name not known says so (NSH-68), naming the
-  ones that are.
+- NSH-69: Short names neosh knows, each a repo cloned as NSH-67 says or
+  a program (NSH-113): `z` is rupa/z (github.com/rupa/z), installed and
+  run as it is, so `z` is that `z`: it records directories in `~/.z` and
+  `z <words>` goes to the best match. `fzf` is the program
+  (github.com/junegunn/fzf). A short name not known says so (NSH-68),
+  naming the ones that are.
 - NSH-70: (Struck: z built into neosh; it is rupa/z's own, NSH-69.)
+- NSH-113: `fzf` in `plugins` loads fzf's own bash keys (`eval "$(fzf
+  --bash)"`): ^R searches history, ^T pastes a path, Alt-C goes to a
+  folder, in emacs mode and in vi's insert and normal modes (NSH-88).
+  fzf not on `PATH` is installed with Homebrew, with a line saying so;
+  with no Homebrew, or when it fails, a line says how to install it and
+  the shell starts without it. When `rg` is installed, and only for
+  those not already set, `FZF_DEFAULT_COMMAND='rg --files'` and
+  `FZF_DEFAULT_OPTS='-m --height 50% --border'` are exported first.
+  Alt-C, a readline macro in fzf's script, is bound to a command that
+  goes to the folder at once, as zsh's does, so it is not left in
+  history; the same for `eval "$(fzf --bash)"` in `~/.neoshrc`. The line
+  editor exists before the startup files run, so `bind` in them binds.
 - NSH-71: An alias runs as bash runs it: its text is put in place of the
   word before the line is parsed, so a redirect, pipe, quote or `;` in it
   works (`alias z='_z 2>&1'`), only an unquoted word where a command goes

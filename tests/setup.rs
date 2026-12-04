@@ -153,7 +153,7 @@ fn plugins_are_chosen_without_questions_and_kept_when_not_asked() {
     assert!(!home.rc().contains("plugins="), "{}", home.rc());
     let bad = home.neosh(&["--setup", "--look", "neosh", "--plugins", "nosuch", "--yes"]);
     assert_eq!(bad.status.code(), Some(2));
-    assert!(String::from_utf8_lossy(&bad.stderr).contains("nosuch is not a plugin neosh knows (known: z)"), "{bad:?}");
+    assert!(String::from_utf8_lossy(&bad.stderr).contains("nosuch is not a plugin neosh knows (known: z fzf)"), "{bad:?}");
     // Plugins of your own, outside the block, are left alone.
     std::fs::write(home.0.join(".neoshrc"), "plugins=(~/mine)\n").unwrap();
     let own = home.neosh(&["--setup", "--look", "neosh", "--plugins", "z", "--yes"]);

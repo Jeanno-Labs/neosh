@@ -101,8 +101,9 @@ not what they hold.
   `NEOSH_THEME=dusk` for another, `ansi` for the terminal's own); your own
   starship config with `NEOSH_STARSHIP=yours`, or set `PS1` in `~/.neoshrc`.
   Without starship, a line of text (`brew install starship`).
-- Plugins named in `~/.neoshrc`: `plugins=(z ~/my/plugin owner/repo)`, where `z`
-  is rupa/z, installed from GitHub.
+- Plugins named in `~/.neoshrc`: `plugins=(z fzf ~/my/plugin owner/repo)`, where `z`
+  is rupa/z, installed from GitHub, and `fzf` is fzf's ^R, ^T and Alt-C (installed
+  with Homebrew).
 - `precmd`/`preexec` hooks, `PROMPT_COMMAND`, `trap DEBUG` and `bind -x`
   work, so zoxide, fzf and direnv use their bash setup.
 - History lives in `~/.neosh_history`; `HISTCONTROL`, `HISTIGNORE` and

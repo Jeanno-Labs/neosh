@@ -592,9 +592,10 @@ fn every_default(plain: bool) {
     let home = Home::new(if plain { "defaults-plain" } else { "defaults" }).starship();
     std::fs::remove_file(home.0.join(".neoshrc")).unwrap();
     stub_z(&home);
-    // Set up, neosh's own look, Ocean (written without asking), no login shell, z.
+    stub_fzf(&home.0.join("bin"));
+    // Set up, neosh's own look, Ocean (written without asking), no login shell, z, fzf.
     let env: &[(&str, &str)] = if plain { &[("NEOSH_SETUP_PLAIN", "1")] } else { &[] };
-    let screen = home.run(&["", "", "", "", "", "z", "exit"], env);
+    let screen = home.run(&["", "", "", "", "", "", "z", "exit"], env);
     assert_eq!(home.log().matches("ARGS: setup").count(), 1, "{}", home.log());
     assert!(!screen.contains("Set it up now"), "{screen}");
     let at = |s: &str| screen.find(s).unwrap_or_else(|| panic!("{s} not in {screen}"));
@@ -604,7 +605,9 @@ fn every_default(plain: bool) {
     // NSH-50, NSH-78: the look saved before navi's step; plugins last, added to it.
     assert!(at("Saved in ~/.neoshrc") < at("Step 3 of 5"), "{screen}");
     assert!(at("Step 4 of 5") < at("Step 5 of 5 · Suggested plugins"), "{screen}");
-    assert!(at("Step 5 of 5") < at("· plugins=(z) is in ~/.neoshrc.") && at("plugins=(z) is in") < at("neosh is ready."), "{screen}");
+    assert!(at("Step 5 of 5") < at("· plugins=(z fzf) is in ~/.neoshrc.") && at("plugins=(z fzf) is in") < at("neosh is ready."), "{screen}");
+    // NSH-113: fzf after z, yes too.
+    assert!(at("  z  jump to folders") < at("  fzf  fuzzy finder"), "{screen}");
     // NSH-92: each palette shown, Ocean first.
     assert!(at(" 1  ocean") < at(" 9  retro") && at(" 9  retro") < at("10  ansi"), "{screen}");
     assert!(screen.contains("this terminal is none of them"), "{screen}");
@@ -614,15 +617,15 @@ fn every_default(plain: bool) {
     // NSH-80: no, unless yes.
     assert!(screen.contains("Not changed."), "{screen}");
     if plain {
-        assert!(screen.contains("Choose [1]: ") && screen.contains("Make neosh your login shell? [y/N]") && screen.contains("Add z? [Y/n]"), "{screen}");
+        assert!(screen.contains("Choose [1]: ") && screen.contains("Make neosh your login shell? [y/N]") && screen.contains("Add z? [Y/n]") && screen.contains("Add fzf? [Y/n]"), "{screen}");
     } else {
         // NSH-101: Yes  No on the question's line, then the answer.
         assert!(screen.contains("Make neosh your login shell?  Yes  No") && screen.contains("Make neosh your login shell? No\n"), "{screen}");
-        assert!(screen.contains("Add z? Yes\n") && !screen.contains("Choose ["), "{screen}");
+        assert!(screen.contains("Add z? Yes\n") && screen.contains("Add fzf? Yes\n") && !screen.contains("Choose ["), "{screen}");
     }
     assert!(screen.contains("neosh is ready."), "{screen}");
     let rc = std::fs::read_to_string(home.0.join(".neoshrc")).unwrap();
-    assert!(rc.contains("neosh's own look") && rc.contains("plugins=(z)"), "{rc}");
+    assert!(rc.contains("neosh's own look") && rc.contains("plugins=(z fzf)"), "{rc}");
     assert!(!rc.contains("NEOSH_THEME") && !rc.contains("NEOSH_PROMPT"), "{rc}");
     // z counts at once.
     assert!(screen.contains("\nstub-z-here"), "{screen}");
@@ -635,8 +638,8 @@ fn every_default(plain: bool) {
 fn setup_s_questions_are_chosen_with_the_arrow_keys() {
     let home = Home::new("arrows").starship();
     std::fs::remove_file(home.0.join(".neoshrc")).unwrap();
-    // Set up, neosh's own look, Down Down Enter, write it, no login shell, Down Enter.
-    let lines = ["", "", "\x1b[B\x1b[B", "", "", "\x1b[B", "exit"];
+    // Set up, neosh's own look, Down Down Enter, write it, no login shell, Down Enter twice.
+    let lines = ["", "", "\x1b[B\x1b[B", "", "", "\x1b[B", "\x1b[B", "exit"];
     let raw = home.run(&lines, &[("DRIVE_RAW", "1")]);
     let rc = std::fs::read_to_string(home.0.join(".neoshrc")).unwrap();
     assert!(rc.contains("NEOSH_THEME=glacier") && !rc.contains("plugins="), "{rc}");
@@ -646,7 +649,7 @@ fn setup_s_questions_are_chosen_with_the_arrow_keys() {
     // The title, ten rows and the hint go; the answer is left, after a blank line.
     assert!(raw.contains("ESC[2m↑↓ to move, Enter to choose, Esc to take the defaultESC[0m"), "{raw}");
     assert!(raw.contains("ESC[12AESC[J\nESC[2mWhich palette? glacierESC[0m"), "{raw}");
-    assert!(raw.contains("ESC[1AESC[JESC[2mAdd z? NoESC[0m"), "{raw}");
+    assert!(raw.contains("ESC[1AESC[JESC[2mAdd z? NoESC[0m") && raw.contains("ESC[1AESC[JESC[2mAdd fzf? NoESC[0m"), "{raw}");
     // The cursor is hidden while choosing, and back after.
     assert!(raw.contains("ESC[?25lESC[?7l") && raw.contains("ESC[?7hESC[?25h"), "{raw}");
 }
@@ -656,10 +659,12 @@ fn setup_s_questions_are_chosen_with_the_arrow_keys() {
 fn with_nothing_written_the_plugins_step_says_the_line_to_add() {
     let home = Home::new("plugline").starship();
     std::fs::remove_file(home.0.join(".neoshrc")).unwrap();
-    // Set up, neosh's own look, aurora, no to writing it, no login shell, z.
-    let screen = home.run(&["", "", "\x1b[B", "n", "", "", "exit"], &[]);
+    // Set up, neosh's own look, aurora, no to writing it, no login shell, z, fzf.
+    let screen = home.run(&["", "", "\x1b[B", "n", "", "", "", "exit"], &[]);
     assert!(screen.contains("Nothing written."), "{screen}");
-    assert!(screen.contains("To load z, add this to ~/.neoshrc:\n  plugins=(z)"), "{screen}");
+    assert!(screen.contains("To load z and fzf, add this to ~/.neoshrc:\n  plugins=(z fzf)"), "{screen}");
+    // NSH-113: no fzf and no Homebrew: how to install it.
+    assert!(screen.contains("· fzf is not installed; install it to have it: brew install fzf"), "{screen}");
     assert!(!home.0.join(".neoshrc").exists());
 }
 
@@ -673,8 +678,8 @@ fn starship_that_cannot_be_installed_leaves_neosh_s_own_look() {
     std::fs::write(&curl, "#!/bin/sh\necho \"CURL: $*\" >> \"$HOME/navi.log\"\nexit 7\n").unwrap();
     use std::os::unix::fs::PermissionsExt as _;
     std::fs::set_permissions(&curl, std::fs::Permissions::from_mode(0o755)).unwrap();
-    // Set up, a preset, Ocean, no login shell, no z.
-    let screen = home.run(&["y", "2", "", "", "n", "exit"], &[]);
+    // Set up, a preset, Ocean, no login shell, no z, no fzf.
+    let screen = home.run(&["y", "2", "", "", "n", "n", "exit"], &[]);
     assert!(home.log().contains("CURL: -sS https://starship.rs/install.sh"), "{}", home.log());
     assert!(screen.contains("brew install starship"), "{screen}");
     assert!(screen.contains("neosh's own look for now"), "{screen}");
@@ -696,8 +701,8 @@ fn choosing_starship_installs_it_with_brew() {
     use std::os::unix::fs::PermissionsExt as _;
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
     // Set up, a preset (starship installed without asking), its own preset,
-    // Ocean, write it, no login shell, no z.
-    let screen = home.run(&["y", "2", "", "", "", "", "n", "echo done", "exit"], &[]);
+    // Ocean, write it, no login shell, no z, no fzf.
+    let screen = home.run(&["y", "2", "", "", "", "", "n", "n", "echo done", "exit"], &[]);
     assert!(home.log().contains("BREW: install starship"), "{}", home.log());
     // NSH-96: and carapace, which Tab completes from.
     assert!(home.log().contains("BREW: install carapace"), "{}", home.log());
@@ -871,11 +876,11 @@ fn setup_makes_neosh_the_login_shell_on_yes() {
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
     }
     std::fs::write(home.0.join(".neoshrc"), "# >>> neosh setup >>>\n# neosh's own look; `neosh --setup` changes it.\n# <<< neosh setup <<<\n").unwrap();
-    // neosh's own look, Ocean, yes to the login shell, then z's default, no:
-    // the earlier setup left it out (NSH-78).
+    // neosh's own look, Ocean, yes to the login shell, then z's and fzf's
+    // default, no: the earlier setup left them out (NSH-78).
     let me = std::path::Path::new(env!("CARGO_BIN_EXE_neosh")).canonicalize().unwrap().display().to_string();
-    let screen = home.run(&[&format!("{me} --setup"), "1", "", "y", "", "exit", "exit"], &[]);
-    assert!(screen.contains("Add z? No"), "{screen}");
+    let screen = home.run(&[&format!("{me} --setup"), "1", "", "y", "", "", "exit", "exit"], &[]);
+    assert!(screen.contains("Add z? No") && screen.contains("Add fzf? No"), "{screen}");
     assert!(!std::fs::read_to_string(home.0.join(".neoshrc")).unwrap().contains("plugins="));
     let log = home.log();
     assert!(log.contains(&format!("SUDO: tee -a /etc/shells <{me}>")), "{log}");
@@ -935,14 +940,14 @@ fn a_look_with_icons_gets_its_font() {
             std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
         }
         // Set up, a preset, gruvbox-rainbow (taken at once, NSH-101), [Terminal: use
-        // the font,] Ocean, Terminal's colours no (Ghostty's yes), write, no login shell, no z.
+        // the font,] Ocean, Terminal's colours no (Ghostty's yes), write, no login shell, no z, no fzf.
         let mut lines = vec!["y", "2", "1"];
         if app == "Apple_Terminal" {
             lines.extend(["", "", "n"]);
         } else {
             lines.extend(["", ""]);
         }
-        lines.extend(["", "", "n", "exit"]);
+        lines.extend(["", "", "n", "n", "exit"]);
         let screen = home.run(&lines, &[("TERM_PROGRAM", app)]);
         let log = home.log();
         if app == "ghostty" {
@@ -1050,4 +1055,112 @@ fn carapace_describes_what_tab_offers() {
     assert!(!screen.contains("the first one"), "{screen}");
     let screen = home.run(&["echo \"bc=${BASH_COMPLETION_VERSINFO[0]:-none}\"", "exit"], &[("NEOSH_COMPLETION", "off")]);
     assert!(screen.contains("bc=none"), "{screen}");
+}
+
+/// NSH-113: what `fzf --bash` prints, cut down from fzf's
+/// shell/key-bindings.bash (MIT): its widgets, and its bindings as written
+/// for bash 4 and up, Alt-C a readline macro.
+const FZF_BASH: &str = r##"__fzf_select__() {
+  FZF_DEFAULT_OPTS="--walker=file,dir ${FZF_DEFAULT_OPTS-} -m" fzf "$@" | while read -r item; do printf '%q ' "$item"; done
+}
+fzf-file-widget() {
+  local selected="$(__fzf_select__ "$@")"
+  READLINE_LINE="${READLINE_LINE:0:READLINE_POINT}$selected${READLINE_LINE:READLINE_POINT}"
+  READLINE_POINT=$((READLINE_POINT + ${#selected}))
+}
+__fzf_cd__() {
+  local dir
+  dir=$(FZF_DEFAULT_OPTS="--walker=dir ${FZF_DEFAULT_OPTS-} +m" fzf) && printf 'builtin cd -- %q' "$(builtin unset CDPATH && builtin cd -- "$dir" && builtin pwd)"
+}
+__fzf_history__() {
+  local output
+  output=$(builtin fc -lnr -2147483648 | FZF_DEFAULT_OPTS="--scheme=history ${FZF_DEFAULT_OPTS-}" fzf --query "$READLINE_LINE") || return
+  READLINE_LINE=${output#*$'\t'}
+  READLINE_POINT=0x7fffffff
+}
+bind -m emacs-standard '"\C-\e(": redraw-current-line'
+bind -m vi-command '"\C-z": emacs-editing-mode'
+bind -m vi-insert '"\C-z": emacs-editing-mode'
+bind -m emacs-standard '"\C-z": vi-editing-mode'
+bind -m emacs-standard -x '"\C-t": fzf-file-widget'
+bind -m vi-command -x '"\C-t": fzf-file-widget'
+bind -m vi-insert -x '"\C-t": fzf-file-widget'
+bind -m emacs-standard -x '"\C-r": __fzf_history__'
+bind -m vi-command -x '"\C-r": __fzf_history__'
+bind -m vi-insert -x '"\C-r": __fzf_history__'
+bind -m emacs-standard '"\ec": " \C-b\C-k \C-u`__fzf_cd__`\e\C-e\C-\e(\C-m\C-y\C-h\e \C-y\ey\C-x\C-x\C-d\C-y\ey\C-_"'
+bind -m vi-command '"\ec": "\C-z\ec\C-z"'
+bind -m vi-insert '"\ec": "\C-z\ec\C-z"'
+"##;
+
+/// A stand-in fzf: `--bash` as above; asked to choose, it logs how and
+/// takes the latest line of history, the folder `sub`, or `picked.txt`.
+fn stub_fzf(dir: &Path) {
+    use std::os::unix::fs::PermissionsExt as _;
+    std::fs::write(dir.join("fzf-bash.sh"), FZF_BASH).unwrap();
+    let fzf = "#!/bin/sh\n\
+        [ \"$1\" = --bash ] && { cat \"$(dirname \"$0\")/fzf-bash.sh\"; exit 0; }\n\
+        echo \"FZF: $*|$FZF_DEFAULT_OPTS|$FZF_DEFAULT_COMMAND\" >> \"$HOME/fzf.log\"\n\
+        case \"$FZF_DEFAULT_OPTS\" in\n\
+        *scheme=history*) awk 'NR==1 { sub(/^[ \\t]+/, \"\"); printf \"1\\t%s\", $0 }' ;;\n\
+        *walker=dir*) echo \"$HOME/work/sub\" ;;\n\
+        *) echo picked.txt ;;\n\
+        esac\n";
+    std::fs::write(dir.join("fzf"), fzf).unwrap();
+    std::fs::set_permissions(dir.join("fzf"), std::fs::Permissions::from_mode(0o755)).unwrap();
+}
+
+// NSH-113: ^R, ^T and Alt-C, in vi's insert mode and in emacs mode, loaded
+// as a plugin or by the rc's own `eval "$(fzf --bash)"`.
+#[test]
+fn fzf_s_keys_search_history_paste_a_path_and_go_to_a_folder() {
+    use std::os::unix::fs::PermissionsExt as _;
+    for rc in ["plugins=(fzf)\nset -o vi\n", "plugins=(fzf)\n", "eval \"$(fzf --bash)\"\nset -o vi\n"] {
+        let home = Home::new("fzf");
+        stub_fzf(&home.0.join("bin"));
+        std::fs::write(home.0.join("bin/rg"), "#!/bin/sh\n").unwrap();
+        std::fs::set_permissions(home.0.join("bin/rg"), std::fs::Permissions::from_mode(0o755)).unwrap();
+        std::fs::create_dir_all(home.0.join("work/sub")).unwrap();
+        std::fs::write(home.0.join(".neoshrc"), rc).unwrap();
+        let screen = home.run(&["echo first-one", "@type \x12", "", "@type ls \x14", "", "@type \x1bc", "pwd", "echo \"[$FZF_DEFAULT_COMMAND|$FZF_DEFAULT_OPTS]\"", "exit"], &[]);
+        let lines: Vec<&str> = screen.lines().map(str::trim).collect();
+        // ^R: the latest command, from history, run again.
+        assert_eq!(lines.iter().filter(|l| **l == "first-one").count(), 2, "{rc}: {screen}");
+        // ^T: the path chosen, pasted after what was typed.
+        assert!(screen.contains("❯ ls picked.txt"), "{rc}: {screen}");
+        // Alt-C: in the folder chosen, the prompt with it.
+        assert!(lines.iter().any(|l| l.ends_with("/work/sub")) && screen.contains("~/work/sub ❯"), "{rc}: {screen}");
+        let log = std::fs::read_to_string(home.0.join("fzf.log")).unwrap_or_default();
+        assert_eq!(log.lines().count(), 3, "{rc}: {log}");
+        if rc.starts_with("plugins") {
+            // With rg there and nothing set, the owner's zsh defaults.
+            assert!(lines.contains(&"[rg --files|-m --height 50% --border]"), "{rc}: {screen}");
+            assert!(log.contains("|rg --files"), "exported: {log}");
+        } else {
+            assert!(lines.contains(&"[|]"), "{rc}: {screen}");
+        }
+    }
+}
+
+// NSH-113: fzf missing is installed with Homebrew, or said how to install.
+#[test]
+fn fzf_missing_is_installed_with_homebrew() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let home = Home::new("fzfbrew");
+    std::fs::write(home.0.join(".neoshrc"), "plugins=(fzf)\nFZF_DEFAULT_OPTS=mine\n").unwrap();
+    let screen = home.run(&["exit"], &[]);
+    assert!(screen.contains("plugin fzf: fzf is not installed; install it (brew install fzf)"), "{screen}");
+    // A Homebrew that installs the stand-in beside itself.
+    let cellar = home.0.join("cellar");
+    std::fs::create_dir_all(&cellar).unwrap();
+    stub_fzf(&cellar);
+    let brew = format!("#!/bin/sh\necho \"BREW: $*\" >> \"$HOME/navi.log\"\ncp {0}/fzf {0}/fzf-bash.sh \"$(dirname \"$0\")/\"\n", cellar.display());
+    std::fs::write(home.0.join("bin/brew"), brew).unwrap();
+    std::fs::set_permissions(home.0.join("bin/brew"), std::fs::Permissions::from_mode(0o755)).unwrap();
+    let screen = home.run(&["plugin list", "echo \"[$FZF_DEFAULT_OPTS]\"", "exit"], &[]);
+    assert!(home.log().contains("BREW: install fzf"), "{}", home.log());
+    assert!(screen.contains("installing plugin fzf with Homebrew"), "{screen}");
+    assert!(screen.contains(&format!("fzf  {}", home.0.join("bin/fzf").display())), "{screen}");
+    // Set in the rc, it is kept; no rg, so no defaults.
+    assert!(screen.contains("[mine]"), "{screen}");
 }

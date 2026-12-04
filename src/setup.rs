@@ -59,8 +59,8 @@ pub fn parse(args: &[String]) -> Result<Options, String> {
             "--plugins" => {
                 let words = args.next().ok_or("--plugins takes the plugins to load, as 'z' ('' for none)")?;
                 let names: Vec<String> = words.split_whitespace().map(String::from).collect();
-                if let Some(name) = names.iter().find(|n| !crate::plugins::KNOWN.iter().any(|(k, ..)| k == n)) {
-                    let known: Vec<&str> = crate::plugins::KNOWN.iter().map(|(k, ..)| *k).collect();
+                if let Some(name) = names.iter().find(|n| !crate::plugins::KNOWN.iter().any(|k| k.name == n.as_str())) {
+                    let known: Vec<&str> = crate::plugins::KNOWN.iter().map(|k| k.name).collect();
                     return Err(format!("--plugins: {name} is not a plugin neosh knows (known: {})", known.join(" ")));
                 }
                 options.plugins = Some(names);
@@ -327,6 +327,7 @@ pub fn run(options: &Options, rc: &Path) -> i32 {
             // Yes, unless an earlier setup's block left the plugin out.
             let earlier = block(&before).map(|_| earlier_plugins(&before).unwrap_or_default());
             let taken = pick_plugins(earlier, options.yes);
+            install_programs(&taken);
             let line = format!("plugins=({})", taken.join(" "));
             if !saved {
                 if !taken.is_empty() {
@@ -579,15 +580,32 @@ fn with_plugins(lines: &[String], names: &[String]) -> Vec<String> {
 /// unless an earlier setup left it out; `yes` takes that without asking.
 fn pick_plugins(earlier: Option<Vec<String>>, yes: bool) -> Vec<String> {
     let mut taken = Vec::new();
-    for (name, repo, what) in crate::plugins::KNOWN {
+    for crate::plugins::Known { name, project, what, .. } in crate::plugins::KNOWN {
         let default = earlier.as_ref().is_none_or(|e| e.iter().any(|n| n == name));
-        println!("  {name}  {}", dim(&format!("{what} ({repo})")));
+        println!("  {name}  {}", dim(&format!("{what} ({project})")));
         let question = format!("Add {name}? {} ", if default { "[Y/n]" } else { "[y/N]" });
         if if yes { default } else { yes_no(&question, default) } {
             taken.push(name.to_string());
         }
     }
     taken
+}
+
+/// NSH-113: the programs among the plugins taken, installed with Homebrew
+/// when missing, as starship and carapace are; how to, with no Homebrew.
+fn install_programs(taken: &[String]) {
+    for known in crate::plugins::KNOWN.iter().filter(|k| k.program && taken.iter().any(|t| t == k.name)) {
+        if find(known.name).is_some() {
+            continue;
+        }
+        match brew() {
+            Some(brew) => {
+                println!("{} is a program, not installed; installing it…", known.name);
+                brew_install(&brew, &[known.name]);
+            }
+            None => println!("{}", dim(&format!("· {} is not installed; install it to have it: brew install {}", known.name, known.name))),
+        }
+    }
 }
 
 /// NSH-74: what an earlier setup set `name` to, from its `name=` line.
@@ -988,13 +1006,13 @@ fn brew() -> Option<PathBuf> {
     native_brew(cfg!(all(target_os = "macos", target_arch = "aarch64")), std::env::split_paths(&path).map(|d| d.join("brew")).filter(|p| p.is_file()))
 }
 
-fn native_brew(apple_silicon: bool, mut on_path: impl Iterator<Item = PathBuf>) -> Option<PathBuf> {
+pub(crate) fn native_brew(apple_silicon: bool, mut on_path: impl Iterator<Item = PathBuf>) -> Option<PathBuf> {
     on_path.find(|b| !(apple_silicon && b.starts_with("/usr/local")))
 }
 
 /// NSH-85: `brew install <args>`, said in one line; it never asks (no
 /// terminal for sudo) and its output is shown only when it fails.
-fn brew_install(brew: &Path, args: &[&str]) -> bool {
+pub(crate) fn brew_install(brew: &Path, args: &[&str]) -> bool {
     println!("{}", dim(&format!("· brew install {}", args.join(" "))));
     let mut command = Command::new(brew);
     command.arg("install").args(args).env("NONINTERACTIVE", "1").env("HOMEBREW_NO_ENV_HINTS", "1").stdin(Stdio::null());

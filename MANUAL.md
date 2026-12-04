@@ -97,9 +97,10 @@ navi's manual, `navi setup` and `navi usage`. This manual covers the shell.
   `navi` on `$PATH`, it says how to install navi and goes on.
 - Step 4 of 5, your login shell: whether terminals should start neosh. No unless you say
   yes; if neosh already is your login shell, it says so and asks nothing.
-- Step 5 of 5, suggested plugins: each plugin neosh knows by name (today `z`, see
-  Plugins), yes by default, added to what setup wrote as `plugins=(z)` without asking
-  again (if you said no to writing, it shows the line to add). Run again, your earlier
+- Step 5 of 5, suggested plugins: each plugin neosh knows by name (today `z` and `fzf`,
+  see Plugins), yes by default, added to what setup wrote as `plugins=(z fzf)` without
+  asking again (if you said no to writing, it shows the line to add). fzf taken but not
+  installed is installed with Homebrew; without Homebrew, setup says how. Run again, your earlier
   choice is the default. If your `~/.neoshrc` names plugins itself, outside the markers, setup
   leaves them alone.
 - What setup would write is shown after the colours step and written only on yes, so
@@ -300,7 +301,8 @@ Name what to load in `~/.neoshrc`, in order:
 
     plugins=(z ~/my/plugin owner/repo)
 
-- A short name neosh knows: `z` is [rupa/z](https://github.com/rupa/z) (below).
+- A short name neosh knows: `z` is [rupa/z](https://github.com/rupa/z), `fzf` is
+  [fzf](https://github.com/junegunn/fzf) (below).
 - A path: a `.sh` file, or a folder whose `<folder>.plugin.sh`, `<folder>.plugin.bash`,
   `plugin.sh`, `init.sh` or `<folder>.sh` is sourced.
 - A git repo: `owner/repo` for GitHub, or a URL (`https://…`, `git@…`, `file://…`). It is
@@ -315,6 +317,18 @@ Name what to load in `~/.neoshrc`, in order:
 records the directories you go to in `~/.z`, and `z <words>` goes to the one that matches,
 the one you use most and most lately. `z neo sh` finds `~/Projects/neosh`; `z -l` lists
 them; `z -x` forgets this directory. `plugin update` brings it up to date.
+
+**fzf.** `plugins=(fzf)` loads fzf's own bash keys, installing fzf with Homebrew when it is
+missing (without Homebrew it says `brew install fzf` and starts without it):
+
+- ^R searches your history; Enter puts the command on the line.
+- ^T pastes a path picked from the files below this directory.
+- Alt-C goes to a folder picked from those below, at once, as in zsh.
+
+They work in emacs mode and in vi mode (`set -o vi`), inserting or not. When `rg` is
+installed, neosh sets `FZF_DEFAULT_COMMAND='rg --files'` and
+`FZF_DEFAULT_OPTS='-m --height 50% --border'` unless you set them first. `eval "$(fzf
+--bash)"` in `~/.neoshrc` works too, as does any `bind` there.
 
 **Aliases** run as bash runs them, redirects, pipes, quotes and `;` included (as rupa/z's
 `alias z='_z 2>&1'`).
