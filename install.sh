@@ -28,7 +28,7 @@ set -eu
 repo_url=${NEOSH_REPO:-https://github.com/jeanno-labs/neosh.git}
 release_url=${NEOSH_RELEASE_URL:-https://github.com/jeanno-labs/neosh/releases/latest/download}
 self_url=https://raw.githubusercontent.com/jeanno-labs/neosh/main/install.sh
-navi_url=${NEOSH_NAVI_INSTALLER:-https://raw.githubusercontent.com/Jeanno-Labs/navi/main/neonavi/install.sh}
+navi_url=${NEOSH_NAVI_INSTALLER:-https://raw.githubusercontent.com/Jeanno-Labs/navi/main/navi/install.sh}
 src_dir=${NEOSH_SRC:-"$HOME/.local/share/neosh"}
 bin_dir=${NEOSH_BIN_DIR:-"$HOME/.local/bin"}
 node_dir="$HOME/.local/share/neosh-node"

@@ -36,7 +36,7 @@ hands a line to another shell. What neosh adds is below.
   on yes (NSH-80).
 - NSH-61: When there is no `navi` on `$PATH` or in the install directory,
   `install.sh` installs it too, without asking, by navi's own installer
-  (navi's `neonavi/install.sh`) into the same directory. That installer says
+  (navi's `navi/install.sh`) into the same directory. That installer says
   what it needs (Node 22 or newer) when it is missing; neosh stays installed
   either way, and the installer says how to try again.
   `NEOSH_INSTALL_NAVI=no` leaves navi out and says how to install it.

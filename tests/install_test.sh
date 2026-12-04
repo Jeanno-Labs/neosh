@@ -61,7 +61,7 @@ major=\$(node -p process.versions.node 2>/dev/null | cut -d. -f1)
 [ \"\${major:-0}\" -ge 22 ] || { echo 'install.sh: navi needs Node 22 or newer' >&2; exit 1; }
 mkdir -p \"\$NAVI_BIN_DIR\" && printf '#!/bin/sh\necho navi\n' > \"\$NAVI_BIN_DIR/navi\" && chmod 755 \"\$NAVI_BIN_DIR/navi\"
 echo 'Try it: navi -p \"what is in this directory\"'"
-  serve https://raw.githubusercontent.com/Jeanno-Labs/navi/main/neonavi/install.sh "$b/make/navi.sh"
+  serve https://raw.githubusercontent.com/Jeanno-Labs/navi/main/navi/install.sh "$b/make/navi.sh"
   stub "$b/make" starship.sh "echo \"STARSHIP-INSTALLER \$*\" >> '$log'
 [ \"\$1 \$2\" = '-y -b' ] && printf '#!/bin/sh\necho starship 1.27.0\n' > \"\$3/starship\" && chmod 755 \"\$3/starship\""
   serve https://starship.rs/install.sh "$b/make/starship.sh"
@@ -221,7 +221,7 @@ case_opts() {
   expect "  navi             missing → left out (NEOSH_INSTALL_NAVI=no)"
   expect_not "  fzf "
   expect_not "NAVI-INSTALLER" "$log"
-  expect "  navi: left out (NEOSH_INSTALL_NAVI=no); to install it: curl -fsSL https://raw.githubusercontent.com/Jeanno-Labs/navi/main/neonavi/install.sh | sh"
+  expect "  navi: left out (NEOSH_INSTALL_NAVI=no); to install it: curl -fsSL https://raw.githubusercontent.com/Jeanno-Labs/navi/main/navi/install.sh | sh"
   expect "  2. ? what is in this folder    ask navi, from inside neosh (its setup installs navi first)"
   run_args --check
   expect "neosh's installer: checking this system first."

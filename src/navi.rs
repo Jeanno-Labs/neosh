@@ -232,7 +232,7 @@ pub const SENTENCE_NOTE: &str = "· a sentence goes to navi (NEOSH_ASK=sentences
 /// What a line for navi says when navi is not installed (NSH-9).
 pub const NOT_INSTALLED: &str = "\
 neosh: navi is not installed, so there is no one to ask.
-Install it: curl -fsSL https://raw.githubusercontent.com/Jeanno-Labs/navi/main/neonavi/install.sh | sh";
+Install it: curl -fsSL https://raw.githubusercontent.com/Jeanno-Labs/navi/main/navi/install.sh | sh";
 
 /// NSH-5, NSH-7, NSH-11: navi's answer in the terminal, in `dir`, in this
 /// session's conversation; how navi ended (NSH-28) and the command it suggests, if any.

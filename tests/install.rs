@@ -59,7 +59,7 @@ fn uninstall_sh_all_takes_the_home_back() {
     }
     let write = |p: &Path, s: &str| std::fs::write(p, s).unwrap();
     write(&bin.join("neosh"), "neosh is a bash-compatible shell with navi inside");
-    write(&bin.join("navi"), "# installed by navi/neonavi/install.sh");
+    write(&bin.join("navi"), "# installed by navi's install.sh");
     write(&navi.join("navi-install"), "");
     for p in ["starship", "fzf", "carapace", "zoxide"] {
         write(&bin.join(p), p);

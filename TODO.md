@@ -22,6 +22,7 @@ Newest asks first. Done items move to the log at the bottom.
 - Low priority (deprioritized 2026-11-09): a Raycast release tag (neoai `raycast-v*`).
 
 ## Done
+- 2026-12-04: navi's installer is fetched from `navi/install.sh`, navi's folder renamed from `neonavi/` (which still forwards there for 0.4.x).
 - 2026-12-04: release v0.4.1 (the whole prompt stays after Enter; `uninstall.sh --all`).
 - 2026-12-04: the whole prompt stays in the scrollback after Enter, both sides; `NEOSH_TRANSIENT_PROMPT=1` collapses it to `❯ command` as before (NSH-136).
 - 2026-12-04: `uninstall.sh --all` takes a home back to before the install, to test it again: also moves `~/.config/neosh` and `~/.navi` aside with the rest, removes navi's checkout, and removes starship, fzf, carapace and Node from `~/.local/bin` (one question; `--yes` answers it); Homebrew's are left. Removing navi now removes its checkout too (NSH-135).
