@@ -585,14 +585,18 @@ fn every_cd_pushes_the_directory_left_and_cd_minus_n_goes_back() {
 
 // NSH-126
 #[test]
-fn with_no_history_to_hint_the_hint_is_what_tab_would_complete() {
+fn with_no_history_to_hint_the_hint_completes_the_word() {
     let home = Home::new("hint");
     std::fs::create_dir_all(home.0.join("work/Documents")).unwrap();
-    std::fs::write(home.0.join("work/Documents/report.txt"), "").unwrap();
+    std::fs::write(home.0.join("work/Documents/report.txt"), "the-report\n").unwrap();
     // → takes the hint, as it takes history's.
     let screen = home.run(&["@type ls Docu", "\x1b[C", "exit"], &[]);
     assert!(screen.lines().any(|l| l.trim() == "report.txt"), "{screen}");
     assert!(screen.contains("❯ ls Documents/"), "{screen}");
+    // A command name (an alias here), and a file under ~/.
+    let screen = home.run(&["alias zzhello='echo hi-there'", "@type zzh", "\x1b[C", "@type cat ~/work/Documents/re", "\x1b[C", "exit"], &[]);
+    assert!(screen.lines().any(|l| l.trim() == "hi-there"), "{screen}");
+    assert!(screen.lines().any(|l| l.trim() == "the-report"), "{screen}");
     // Off with NEOSH_SUGGEST=history.
     std::fs::remove_file(home.0.join(".neosh_history")).unwrap();
     let screen = home.run(&["@type ls Docu", "\x1b[C", "exit"], &[("NEOSH_SUGGEST", "history")]);

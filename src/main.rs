@@ -22,6 +22,7 @@ mod prompt;
 mod record;
 mod setup;
 mod share;
+mod suggest;
 mod term;
 
 use std::io::{IsTerminal as _, Write as _};
@@ -253,6 +254,14 @@ async fn run(args: Args) -> Result<u8, ShellError> {
         brush_interactive::set_completes(completes);
         // NSH-96 to NSH-98: carapace's candidates and zsh's matchers.
         brush_interactive::set_aids(complete::aids());
+        // NSH-126: the hint's quick completer, PATH's folders and this one read ahead.
+        brush_interactive::hinter::set_suggest(suggest::hint);
+        {
+            let s = shell.lock().await;
+            let mut dirs: Vec<PathBuf> = std::env::split_paths(s.env_str("PATH").as_deref().unwrap_or("")).filter(|p| p.is_absolute()).collect();
+            dirs.push(s.working_dir().to_path_buf());
+            suggest::warm(dirs);
+        }
         let mut input = WithNavi::new(brush_interactive::ReedlineInputBackend::new(&ui, &shell)?);
         brush_interactive::InteractiveShell::new(&shell, &mut input, &(&ui).into())?.run_interactively().await?;
         // NSH-27: the file as long as HISTFILESIZE says, now history is written.

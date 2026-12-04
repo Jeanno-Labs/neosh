@@ -1,34 +1,35 @@
 //! neosh: the grey hint after the cursor, as zsh-autosuggestions' strategy
 //! `(history completion)` (NSH-126): the newest history line starting with
-//! what is typed, else what Tab would complete the word to, when that is one
-//! thing (or a longer common start). Only brush's own completion is asked
-//! (bash-completion and files, never carapace), and a command whose
-//! completion takes longer than `BUDGET` is not asked again this session.
-
-use std::collections::{HashMap, HashSet};
-use std::time::{Duration, Instant};
+//! what is typed, else what neosh's own quick completer (`set_suggest`)
+//! gives for the last word. brush's completion engine is never asked, so
+//! no bash-completion function runs as you type.
 
 use nu_ansi_term::Style;
 use reedline::{History, SearchQuery};
 
-use crate::{completion, refs};
+use crate::refs;
 
-/// How long a completion may take for its command to be asked again.
-pub const BUDGET: Duration = Duration::from_millis(25);
+/// neosh: the rest of the line's last word its quick completer gives, or
+/// `None` when it gave up (out of time). It is given the shell, a
+/// `brush_core::Shell<SE>`, to downcast.
+pub type Suggest = fn(&str, &mut dyn std::any::Any) -> Option<String>;
+
+static SUGGEST: std::sync::OnceLock<Suggest> = std::sync::OnceLock::new();
+
+/// neosh: sets the completer `Suggest` describes, once.
+pub fn set_suggest(suggest: Suggest) {
+    let _ = SUGGEST.set(suggest);
+}
 
 pub(crate) struct ReedlineHinter<SE: brush_core::ShellExtensions> {
     pub shell: refs::ShellRef<SE>,
     pub style: Option<Style>,
     current: String,
-    /// The completion hints found, by directory and line.
-    found: HashMap<(String, String), String>,
-    /// Commands whose completion was too slow to hint with.
-    slow: HashSet<String>,
 }
 
 impl<SE: brush_core::ShellExtensions> ReedlineHinter<SE> {
     pub(crate) fn new(shell: refs::ShellRef<SE>, style: Option<Style>) -> Self {
-        Self { shell, style, current: String::new(), found: HashMap::new(), slow: HashSet::new() }
+        Self { shell, style, current: String::new() }
     }
 }
 
@@ -71,39 +72,21 @@ pub fn from_candidates(typed: &str, candidates: &[String]) -> String {
 }
 
 impl<SE: brush_core::ShellExtensions + 'static> ReedlineHinter<SE> {
-    /// NSH-126: what Tab would complete the word at the end of `line` to.
-    fn completed(&mut self, line: &str, cwd: &str) -> String {
-        let key = (cwd.to_string(), line.to_string());
-        if let Some(hint) = self.found.get(&key) {
-            return hint.clone();
-        }
-        let command = line.split_whitespace().next().filter(|_| line.contains(char::is_whitespace)).unwrap_or("").to_string();
-        if self.slow.contains(&command) {
+    /// NSH-126: the quick completer's hint for the line, never waiting for the shell.
+    fn completed(&mut self, line: &str) -> String {
+        let (Some(suggest), Ok(mut shell)) = (SUGGEST.get(), self.shell.try_lock()) else {
             return String::new();
-        }
-        let mut shell = tokio::task::block_in_place(|| tokio::runtime::Handle::current().block_on(self.shell.lock()));
+        };
         if super::validator::for_navi(line, &mut *shell) {
             return String::new();
         }
-        let started = Instant::now();
-        let completions = tokio::task::block_in_place(|| tokio::runtime::Handle::current().block_on(completion::complete_async(&mut shell, line, line.len())));
-        drop(shell);
-        if started.elapsed() > BUDGET {
-            self.slow.insert(command);
-        }
-        let start = completions.insertion_index;
-        let typed = line.get(start..start + completions.delete_count).unwrap_or("");
-        let hint = if start + completions.delete_count == line.len() { from_candidates(typed, &completions.candidates) } else { String::new() };
-        if self.found.len() > 256 {
-            self.found.clear();
-        }
-        self.found.insert(key, hint.clone());
-        hint
+        // `None`: given up, no hint now.
+        suggest(line, &mut *shell).unwrap_or_default()
     }
 }
 
 impl<SE: brush_core::ShellExtensions + 'static> reedline::Hinter for ReedlineHinter<SE> {
-    fn handle(&mut self, line: &str, pos: usize, history: &dyn History, use_ansi_coloring: bool, cwd: &str) -> String {
+    fn handle(&mut self, line: &str, pos: usize, history: &dyn History, use_ansi_coloring: bool, _cwd: &str) -> String {
         let strategy = match self.shell.try_lock() {
             Ok(s) => strategy(s.env_str("NEOSH_SUGGEST").as_deref()),
             Err(_) => Strategy::History,
@@ -117,7 +100,7 @@ impl<SE: brush_core::ShellExtensions + 'static> reedline::Hinter for ReedlineHin
                 .unwrap_or_default();
             // Then completion, at the line's end, where a word is being typed.
             if self.current.is_empty() && strategy == Strategy::Both && pos == line.len() && !line.trim().is_empty() {
-                self.current = self.completed(line, cwd);
+                self.current = self.completed(line);
             }
         }
         match self.style.filter(|_| use_ansi_coloring && !self.current.is_empty()) {

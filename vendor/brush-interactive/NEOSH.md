@@ -51,9 +51,8 @@ dropped. `src/completion.rs` keeps a word written from `~/` so (brush
 writes the home folder out).
 
 A ninth, `src/reedline/hinter.rs` in place of reedline's `DefaultHinter`
-(NSH-126): history's hint first, else what brush's own completion gives
-for the last word when it is one candidate or a longer common start,
-asked once per line and not again for a command whose completion took
-over 25ms; `NEOSH_SUGGEST` (`history`, `off`) read at each keystroke.
+(NSH-126): history's hint first, else what neosh's quick completer, set
+with `hinter::set_suggest`, gives for the last word (brush's completion is
+never asked); `NEOSH_SUGGEST` (`history`, `off`) read at each keystroke.
 
 To move to a newer brush, copy the new crate here and make the same changes.

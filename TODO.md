@@ -22,7 +22,7 @@ Newest asks first. Done items move to the log at the bottom.
 - Low priority (deprioritized 2026-11-09): a Raycast release tag (neoai `raycast-v*`).
 
 ## Done
-- 2026-12-04: the dim hint falls back to what Tab would complete when history has nothing, as zsh-autosuggestions' `(history completion)`; brush's completion only, a command over 25ms dropped for the session (`NEOSH_SUGGEST=history|off`) (NSH-126). Measured: files 2 to 20ms, `ssh` 59ms and `man` 124ms once, then history only.
+- 2026-12-04: the dim hint falls back to completing the last word when history has nothing, as zsh-autosuggestions' `(history completion)`: neosh's own quick completer (commands; files and folders in the word's folder), never brush's completion, folder listings cached by mtime, disk waited on 5ms at most and a slow folder skipped after (`NEOSH_SUGGEST=history|off`) (NSH-126). Measured, release build: typically 0.3 to 0.7ms a keystroke; worst 4.8ms reading a 5000-name folder the first time, 3.1ms for the first command name before PATH is read ahead, 5.6ms giving up on a 50000-name folder.
 - 2026-12-04: `shopt -s histverify` puts a line history expansion changed back at the prompt to edit, off by default as in bash (NSH-125).
 - 2026-12-04: every `cd` pushes the directory left as zsh's `autopushd` (no repeats, up to 20), `cd -N` as zsh's `pushdminus`, and `cd -<Tab>` lists the stack numbered with each directory (NSH-122 to NSH-124).
 - 2026-12-04: history as the owner's zsh keeps it: 10000 lines, `ignoreboth`, each line written to the file as it runs (`incappendhistory`); shared between open sessions with `NEOSH_SHARE_HISTORY=1` (NSH-120, NSH-121).

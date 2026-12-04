@@ -335,10 +335,12 @@ them; `z -x` forgets this directory. `plugin update` brings it up to date.
 - carapace is given up after half a second, so Tab stays quick.
 - As you type, a dim hint after the cursor shows the newest history line that starts with
   what you typed, as zsh-autosuggestions does; → takes it. With no such line, it shows
-  what Tab would complete the last word to, when there is one answer (`ls Docu` hints
-  `ments/`). A command whose completion is slow (over 25ms, such as `man` or `git`) gets
-  history hints only. `NEOSH_SUGGEST=history` in `~/.neoshrc` hints from history alone,
-  `NEOSH_SUGGEST=off` not at all.
+  the rest of the last word: a command name for the first word, else a file or folder
+  name, when one name starts with it, or the start they all share (`ls Docu` hints
+  `ments/`). Only names are looked at, never a command's own completion (so `git ch`
+  hints files, not branches), and it never waits more than 5ms for the disk: a slow or
+  network folder gets no hint. `NEOSH_SUGGEST=history` in `~/.neoshrc` hints from history
+  alone, `NEOSH_SUGGEST=off` not at all.
 
 ## Hooks and integrations
 
