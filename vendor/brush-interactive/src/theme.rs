@@ -197,10 +197,23 @@ pub struct Paint {
     pub reverse: bool,
 }
 
+/// NSH-138: whether a terminal of this `TERM` draws italics. `screen` (tmux's
+/// default) and the Linux console have none, and tmux draws them reversed:
+/// highlighted.
+pub fn italics_for(term: Option<&str>) -> bool {
+    !term.is_some_and(|t| t.starts_with("screen") || t == "linux")
+}
+
+/// NSH-138: whether this terminal draws italics, by the `TERM` neosh started with.
+pub fn italics() -> bool {
+    static ITALICS: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ITALICS.get_or_init(|| italics_for(std::env::var("TERM").ok().as_deref()))
+}
+
 impl Paint {
     /// The SGR parameters, `1;38;2;61;242;255`; empty for none.
     pub fn sgr(&self) -> String {
-        let mut codes: Vec<String> = [(self.bold, "1"), (self.dim, "2"), (self.italic, "3"), (self.underline, "4"), (self.reverse, "7")]
+        let mut codes: Vec<String> = [(self.bold, "1"), (self.dim, "2"), (self.italic && italics(), "3"), (self.underline, "4"), (self.reverse, "7")]
             .iter()
             .filter(|(on, _)| *on)
             .map(|(_, c)| (*c).to_string())

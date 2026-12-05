@@ -28,7 +28,7 @@ pub(crate) fn style(paint: crate::theme::Paint) -> nu_ansi_term::Style {
     style.background = paint.bg.map(color);
     style.is_bold = paint.bold;
     style.is_dimmed = paint.dim;
-    style.is_italic = paint.italic;
+    style.is_italic = paint.italic && crate::theme::italics();
     style.is_underline = paint.underline;
     style.is_reverse = paint.reverse;
     style

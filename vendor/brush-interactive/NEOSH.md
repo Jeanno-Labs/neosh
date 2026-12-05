@@ -68,4 +68,8 @@ An eleventh, `src/reedline/hinter.rs` in place of reedline's `DefaultHinter`
 with `hinter::set_suggest`, gives for the last word (brush's completion is
 never asked); `NEOSH_SUGGEST` (`history`, `off`) read at each keystroke.
 
+`highlighting.rs` (NSH-138): a gap between words that is only spaces is
+`Default`, not `Comment`. `theme.rs`, `reedline/mod.rs`: no italics where
+`TERM` is `screen…` or `linux` (`theme::italics`).
+
 To move to a newer brush, copy the new crate here and make the same changes.

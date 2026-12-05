@@ -293,6 +293,9 @@ prompt clears once navi has answered.
   `NEOSH_TRANSIENT_PROMPT=1` leaves only `❯ ` and the command instead, so scrollback stays
   short (as powerlevel10k's transient prompt).
 - `NO_COLOR` turns colour off; the pills become plain text.
+- Where the terminal has no italics (`TERM=screen…`, tmux's default, or `linux`), nothing is
+  drawn italic: tmux would draw it highlighted. For italics in tmux, set
+  `set -g default-terminal "tmux-256color"` in `~/.tmux.conf`.
 - To change what it shows, use a starship config of your own: copy neosh's (the path is in
   its first lines) to `~/.config/starship.toml`, edit it, and choose "your starship config"
   in `neosh --setup` (it writes `NEOSH_STARSHIP=yours`). Your `right_format` goes on the

@@ -385,6 +385,19 @@ fn the_theme_follows_colorterm_neosh_theme_and_no_color() {
     assert!(!plain.contains("mshellside") && !plain.contains("38;2;"), "{plain}");
 }
 
+// NSH-138: the space between words is drawn plain, never as a comment; on
+// tmux's `screen` nothing is italic, which tmux would draw highlighted.
+#[test]
+fn spaces_are_plain_and_no_italics_where_the_terminal_has_none() {
+    let home = Home::new("italics");
+    let typed = ["echo a  b # note", "exit"];
+    let xterm = home.run(&typed, &[("DRIVE_RAW", "1"), ("COLORTERM", "truecolor")]);
+    assert!(xterm.contains("ESC[3;38;2;91;101;120m # note"), "a comment stays italic: {xterm}");
+    assert!(xterm.contains("ESC[38;2;215;222;233m  ESC[0m"), "the spaces drawn as text: {xterm}");
+    let screen = home.run(&typed, &[("DRIVE_RAW", "1"), ("COLORTERM", "truecolor"), ("TERM", "screen-256color")]);
+    assert!(screen.contains("# note") && !screen.contains("ESC[3;") && !screen.contains("ESC[3m"), "{screen}");
+}
+
 // NSH-56: brush could end a span inside a character and panic.
 #[test]
 fn a_line_with_wide_characters_is_highlighted_without_a_panic() {

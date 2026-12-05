@@ -241,13 +241,20 @@ impl<'a, SE: brush_core::ShellExtensions> Highlighter<'a, SE> {
     fn append_span(&mut self, kind: HighlightKind, start: usize, end: usize) {
         // See if we need to cover a gap between this substring and the one that preceded it.
         if start > self.current_char_index {
-            let missing_kind = self.next_missing_kind.unwrap_or(HighlightKind::Comment);
             let gap_len = start - self.current_char_index;
 
             // Skip characters in the gap
+            let mut blank = true;
             for _ in 0..gap_len {
-                self.remaining_chars.next();
+                blank &= self.remaining_chars.next().is_none_or(char::is_whitespace);
             }
+            // neosh (NSH-138): the space between words is no comment, and drawn
+            // as one (italic) it showed as highlighted blocks in tmux.
+            let missing_kind = match self.next_missing_kind {
+                Some(kind) => kind,
+                None if blank => HighlightKind::Default,
+                None => HighlightKind::Comment,
+            };
 
             self.spans.push(HighlightSpan::new(
                 self.current_char_index,
