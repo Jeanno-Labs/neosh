@@ -441,6 +441,12 @@ installed, neosh sets `FZF_DEFAULT_COMMAND='rg --files'` and
   back to the one before, `cd -2` the one before that, and `cd -` then Tab lists them,
   numbered, to pick one. `cd -` still goes back and forth as in bash. `NEOSH_AUTOPUSHD=0`
   in `~/.neoshrc` turns the remembering off.
+- `ls` shows folders, links and programs in colour, as oh-my-zsh sets it up: on macOS by
+  `CLICOLOR=1` and `LSCOLORS` (folders bold cyan), elsewhere by `alias ls='ls --color=auto'`.
+  `LS_COLORS`, which GNU `ls`, eza, fd and tree read, is in your palette (folders in its
+  directory colour, as in the prompt and the Tab menu) and follows `NEOSH_THEME`. Any of
+  these set in your environment or `~/.neoshrc` is kept; `unalias ls` undoes the alias, and
+  `NO_COLOR` leaves them all out.
 - `CDPATH`, `shopt -s autocd` and `shopt -s cdspell` work as in bash. autocd is on by default
   (`..` goes up), and with it `...` is `../..`, `....` is `../../..`, as in zsh setups;
   `shopt -u autocd` turns both off. `COLUMNS` and `LINES` are kept up to date.

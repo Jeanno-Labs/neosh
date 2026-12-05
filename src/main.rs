@@ -22,6 +22,7 @@ mod profiles;
 mod prompt;
 mod record;
 mod setup;
+mod lscolors;
 mod share;
 mod starship;
 mod suggest;
@@ -205,6 +206,10 @@ async fn run(args: Args) -> Result<u8, ShellError> {
         let mut s = shell.lock().await;
         // NSH-29: on as in zsh setups; the rc can `shopt -u autocd`.
         s.options_mut().auto_cd = true;
+        // NSH-137: `ls` in colour where it needs `--color`; the rc can `unalias ls`.
+        if let Some(ls) = lscolors::alias() {
+            s.aliases_mut().entry("ls".into()).or_insert_with(|| ls.into());
+        }
         for (name, value) in [("HISTSIZE", histsize::DEFAULT), ("HISTFILESIZE", histsize::DEFAULT), ("HISTCONTROL", histsize::CONTROL)] {
             if std::env::var_os(name).is_none() {
                 s.env_mut().set_global(name, brush_core::ShellVariable::new(value))?;
@@ -564,6 +569,10 @@ impl<IB: InputBackend> InputBackend for WithNavi<IB> {
                 if navi::sentence(&line, |word| guard.as_mut().is_none_or(|s| is_command(s, word))) {
                     self.suggested = Some(format!("?{line}"));
                 }
+            }
+            // NSH-137: ls's colours, in the palette of now.
+            if let Some(s) = guard.as_mut() {
+                lscolors::refresh(s);
             }
             // NSH-105, NSH-110: drawn by starship, or simply without it, while PS1 is still neosh's.
             let ours = guard.as_ref().filter(|s| s.env_str("PS1").as_deref() == Some(prompt::DEFAULT_PS1)).map(|s| ours(s, self.took));

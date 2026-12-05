@@ -82,7 +82,8 @@ fn each_part_is_drawn_from_the_palette() {
     // NO_COLOR: no colour at all; the menu's choice and the hint still told apart.
     assert!([Role::Dir, Role::Command, Role::Navi, Role::Quoted].iter().all(|r| Theme::Plain.paint(*r).sgr().is_empty()));
     assert_eq!(Theme::Plain.paint(Role::MenuSelected).sgr(), "1;7");
-    assert_eq!(Theme::Plain.paint(Role::Hint).sgr(), "2;3");
+    // NSH-138: italic only where the terminal has italics (not tmux's `screen`).
+    assert_eq!(Theme::Plain.paint(Role::Hint).sgr(), if brush_interactive::theme::italics() { "2;3" } else { "2" });
     assert_eq!(Theme::Plain.pill(Role::Dir), None);
 }
 
@@ -114,4 +115,12 @@ fn navi_s_marks_are_in_its_colour_in_a_quiet_note() {
     assert_eq!(Theme::Plain.note("? to ask why"), "? to ask why");
     // Each palette's navi colour.
     assert!(palette("retro", true).note("? x").starts_with("\x1b[1;38;2;196;105;79m?"));
+}
+
+// NSH-138
+#[test]
+fn italics_are_left_out_where_the_terminal_draws_none() {
+    use brush_interactive::theme::italics_for;
+    assert!(italics_for(Some("xterm-256color")) && italics_for(Some("tmux-256color")) && italics_for(None));
+    assert!(!italics_for(Some("screen-256color")) && !italics_for(Some("screen")) && !italics_for(Some("linux")));
 }

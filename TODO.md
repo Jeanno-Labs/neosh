@@ -22,6 +22,7 @@ Newest asks first. Done items move to the log at the bottom.
 - Low priority (deprioritized 2026-11-09): a Raycast release tag (neoai `raycast-v*`).
 
 ## Done
+- 2026-12-05: `ls` in colour by file type, as oh-my-zsh has it: `CLICOLOR` and `LSCOLORS` on macOS, `alias ls='ls --color=auto'` elsewhere, and `LS_COLORS` in the palette, following `NEOSH_THEME`; yours kept, none with `NO_COLOR` (NSH-137).
 - 2026-12-05: the spaces between words are drawn as text, not as a comment in italics, and nothing is italic where `TERM` is `screen…` (tmux's default) or `linux`; tmux drew those italics reversed, so spaces and hints showed highlighted (NSH-138).
 - 2026-12-04: navi's installer is fetched from `navi/install.sh`, navi's folder renamed from `neonavi/` (which still forwards there for 0.4.x).
 - 2026-12-04: release v0.4.1 (the whole prompt stays after Enter; `uninstall.sh --all`).

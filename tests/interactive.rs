@@ -398,6 +398,25 @@ fn spaces_are_plain_and_no_italics_where_the_terminal_has_none() {
     assert!(screen.contains("# note") && !screen.contains("ESC[3;") && !screen.contains("ESC[3m"), "{screen}");
 }
 
+// NSH-137: ls in colour by file type, and LS_COLORS in the palette, which
+// follows a palette changed at the prompt; one of yours is kept.
+#[test]
+fn ls_shows_folders_in_colour() {
+    let home = Home::new("lscolors");
+    std::fs::create_dir_all(home.0.join("work/afolder")).unwrap();
+    std::fs::write(home.0.join("work/afile"), "").unwrap();
+    let raw = home.run(&["ls", "exit"], &[("DRIVE_RAW", "1")]);
+    assert!(regex::Regex::new(r"ESC\[[0-9;]+mafolder").unwrap().is_match(&raw), "{raw}");
+    let screen = home.run(&["echo \"[$LS_COLORS]\"", "NEOSH_THEME=dusk", "echo \"[$LS_COLORS]\"", "exit"], &[]);
+    let colours: Vec<&str> = screen.lines().filter_map(|l| l.trim().strip_prefix("[di=")).collect();
+    assert_eq!(colours.len(), 2, "{screen}");
+    assert_ne!(colours[0], colours[1], "the palette's: {screen}");
+    let yours = home.run(&["echo \"[$LS_COLORS] [$LSCOLORS]\"", "NEOSH_THEME=dusk", "echo \"[$LS_COLORS]\"", "exit"], &[("LS_COLORS", "di=35"), ("LSCOLORS", "exfxcxdxbxegedabagacad")]);
+    assert!(yours.contains("[di=35] [exfxcxdxbxegedabagacad]") && !yours.contains("[di=1;"), "{yours}");
+    let plain = home.run(&["echo \"[$LS_COLORS][$CLICOLOR]\"", "exit"], &[("NO_COLOR", "1")]);
+    assert!(plain.contains("[][]"), "{plain}");
+}
+
 // NSH-56: brush could end a span inside a character and panic.
 #[test]
 fn a_line_with_wide_characters_is_highlighted_without_a_panic() {
