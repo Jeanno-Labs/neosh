@@ -202,7 +202,9 @@ fn starship_draws_the_prompt_with_neosh_s_config() {
     assert!(screen.contains("\n❮ "), "vi's normal mode: {screen}");
     let log = home.starship_log();
     let config = home.0.join(".config/neosh/starship");
-    assert!(log.contains("prompt --profile right-failed-slow --terminal-width=120 --status=1 --jobs=0 --pipestatus=1 --cmd-duration=50"), "{log}");
+    // `sleep 5` takes 5 seconds and some: 5121ms on a busy CI machine.
+    let slow = regex::Regex::new(r"prompt --profile right-failed-slow --terminal-width=120 --status=1 --jobs=0 --pipestatus=1 --cmd-duration=5\d{3}\b").unwrap();
+    assert!(slow.is_match(&log), "{log}");
     assert!(log.contains(&format!("|bash|{}", config.join("ocean-256-square.toml").display())), "{log}");
     assert!(log.contains("module character --status=1 --keymap=vicmd|zsh|"), "{log}");
     // A palette changed at the prompt is the next prompt's.
