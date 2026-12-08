@@ -947,20 +947,19 @@ fn setup_installs_navi_then_runs_its_setup() {
     assert!(screen.contains("· ~/.local/bin goes first on PATH in ~/.neoshrc, so navi is found."), "{screen}");
 }
 
-// NSH-127: no Node 22: Homebrew's first, then navi.
+// NSH-140: navi is one file: no Node 22, and navi is installed without it.
 #[test]
-fn setup_installs_node_before_navi() {
+fn setup_installs_navi_without_node() {
     use std::os::unix::fs::PermissionsExt as _;
     let home = Home::new("navinode").starship();
     std::fs::remove_file(home.0.join(".neoshrc")).unwrap();
     let env = navi_to_install(&home, false);
-    let brew = "#!/bin/sh\necho \"BREW: $*\" >> \"$HOME/navi.log\"\n[ \"$*\" = 'install node' ] && printf '#!/bin/sh\\necho 22.1.0\\n' > \"$(dirname \"$0\")/node\" && chmod +x \"$(dirname \"$0\")/node\"\nexit 0\n";
-    std::fs::write(home.0.join("bin/brew"), brew).unwrap();
+    std::fs::write(home.0.join("bin/brew"), "#!/bin/sh\necho \"BREW: $*\" >> \"$HOME/navi.log\"\n").unwrap();
     std::fs::set_permissions(home.0.join("bin/brew"), std::fs::Permissions::from_mode(0o755)).unwrap();
     let screen = home.run(&TO_NAVI, env);
     let log = home.log();
-    assert!(log.contains("BREW: install node") && log.find("BREW: install node") < log.find("NAVI INSTALLER"), "{log}");
-    assert!(screen.contains("· node 22.1.0 is installed.") && screen.contains("· navi is installed."), "{screen}");
+    assert!(!log.contains("BREW: install node") && log.contains("NAVI INSTALLER"), "{log}");
+    assert!(!screen.contains("node") && screen.contains("· navi is installed."), "{screen}");
     assert!(log.contains("ARGS: setup"), "{log}");
 }
 
