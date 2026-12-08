@@ -14,6 +14,10 @@ use crate::errors::Extensions as SE;
 /// How long a hint waits for the disk.
 pub const BUDGET: Duration = Duration::from_millis(5);
 
+/// A folder slower than this to read is skipped from then on; one read
+/// late but within it is kept, for the next keystroke (a busy machine).
+pub const SLOW: Duration = Duration::from_millis(200);
+
 /// A name in a folder, whether it is a folder, and whether it is a link
 /// (looked through only for a sole candidate, as only its `/` shows).
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -28,7 +32,7 @@ type Listing = Arc<Vec<Entry>>;
 #[derive(Default)]
 struct Cache {
     dirs: HashMap<PathBuf, (SystemTime, Listing)>,
-    /// Folders that took longer than `BUDGET` to read, skipped from then on.
+    /// Folders that took longer than `SLOW` to read, skipped from then on.
     slow: HashSet<PathBuf>,
     /// Folders a worker is reading now, not asked for twice.
     reading: HashSet<PathBuf>,
@@ -64,7 +68,7 @@ fn listing(dir: &Path) -> Result<Listing, Skip> {
     let found = read(dir);
     let mut c = cache().lock().map_err(|_| Skip::Busy)?;
     c.reading.remove(dir);
-    if started.elapsed() > BUDGET {
+    if started.elapsed() > SLOW {
         c.slow.insert(dir.to_path_buf());
     }
     let (mtime, entries) = found.ok_or(Skip::Out)?;

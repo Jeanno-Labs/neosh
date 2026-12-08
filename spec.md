@@ -907,9 +907,9 @@ navi where it is; navi reads it only when the question needs it.
   Folder listings are kept until the folder's modification time changes;
   PATH's folders and the current one are read ahead at start. The disk is
   only read on a worker, waited on for 5ms; past that there is no
-  completion hint for that keystroke, and a folder that took longer is
-  not read again in that session, so a keystroke never waits on a slow or
-  network folder. → takes it, as it takes history's. A line for navi gets
+  completion hint for that keystroke, though the read goes on and is kept
+  for the next one; a folder that took over 200ms is not read again in that
+  session, so a keystroke never waits on a slow or network folder. → takes it, as it takes history's. A line for navi gets
   no completion hint. `NEOSH_SUGGEST=history` hints from history only,
   `off` not at all.
 - NSH-99: `NEOSH_COMPLETION` in the environment or the rc: `bash` leaves

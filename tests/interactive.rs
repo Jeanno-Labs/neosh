@@ -706,8 +706,9 @@ fn with_no_history_to_hint_the_hint_completes_the_word() {
     let home = Home::new("hint");
     std::fs::create_dir_all(home.0.join("work/Documents")).unwrap();
     std::fs::write(home.0.join("work/Documents/report.txt"), "the-report\n").unwrap();
-    // → takes the hint, as it takes history's.
-    let screen = home.run(&["@type ls Docu", "\x1b[C", "exit"], &[]);
+    // → takes the hint, as it takes history's. Typed in two, as a person
+    // types: a folder read late for one keystroke is there for the next.
+    let screen = home.run(&["@type ls Doc", "@type u", "\x1b[C", "exit"], &[]);
     assert!(screen.lines().any(|l| l.trim() == "report.txt"), "{screen}");
     assert!(screen.contains("❯ ls Documents/"), "{screen}");
     // A command name (an alias here), and a file under ~/.
@@ -1128,7 +1129,8 @@ fn plugins_load_from_the_rc_and_their_aliases_run_as_bash_runs_them() {
     git(&["add", "."]);
     git(&["commit", "-qm", "plugin"]);
     std::fs::write(h.join(".neoshrc"), format!("plugins=(~/myplug nosuch file://{})\n", repo.display())).unwrap();
-    let screen = home.run(&["z alp beta", "echo st=$?", "z alp beta 2>/dev/null", "hello_plugin", "plugin list", "exit"], &[]);
+    // Typed once the plugin is cloned and the prompt is up.
+    let screen = home.run(&["@ready", "z alp beta", "echo st=$?", "z alp beta 2>/dev/null", "hello_plugin", "plugin list", "exit"], &[]);
     assert!(screen.contains("installing plugin src/z"), "{screen}");
     assert!(screen.contains("plugin nosuch: no such plugin"), "{screen}");
     assert!(screen.contains("went alp beta") && !screen.contains("went 2>&1"), "{screen}");

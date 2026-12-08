@@ -1,6 +1,7 @@
 # Drives an interactive program on a pseudo-terminal, as a person would:
 # each line is typed once the output goes quiet, `@wait N` waits N seconds,
-# `@type TEXT` types without Enter, `@esc` presses Esc alone,
+# `@type TEXT` types without Enter, `@esc` presses Esc alone, `@ready`
+# waits for the line editor's first cursor query,
 # and the cursor-position queries a line editor makes are answered. Prints
 # what the screen showed, escape sequences taken out, or with DRIVE_RAW=1
 # in the environment, as it was sent, escapes shown as `ESC`.
@@ -32,6 +33,13 @@ def pump(t):
     return True
 pump(1.5)
 for l in lines:
+    if l == '@ready':
+        # Until the line editor asks where the cursor is, as it does once it
+        # reads a line: what a slow start (a plugin cloned) would lose. 15s at most.
+        ready = time.time() + 15
+        while b'\x1b[6n' not in out and time.time() < ready:
+            if not pump(0.2): break
+        continue
     if l.startswith('@wait '):
         pump(float(l.split()[1])); continue
     if l.startswith('@type ') or l == '@esc':
