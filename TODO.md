@@ -22,6 +22,7 @@ Newest asks first. Done items move to the log at the bottom.
 - Low priority (deprioritized 2026-11-09): a Raycast release tag (neoai `raycast-v*`).
 
 ## Done
+- 2026-12-08: release v0.4.3 (vi mode's prompt after a failure drawn whole, NSH-139).
 - 2026-12-08: in vi mode the prompt after a failure no longer shows `211;116;133m❯`: the prompt and its normal mode's part where they differ, and that was inside the colour's escape (NSH-139).
 - 2026-12-05: release v0.4.2 (`ls` in colour by file type; spaces drawn plain, no italics in tmux's `screen`).
 - 2026-12-05: `ls` in colour by file type, as oh-my-zsh has it: `CLICOLOR` and `LSCOLORS` on macOS, `alias ls='ls --color=auto'` elsewhere, and `LS_COLORS` in the palette, following `NEOSH_THEME`; yours kept, none with `NO_COLOR` (NSH-137).
