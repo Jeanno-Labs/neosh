@@ -21,16 +21,17 @@ case "$*" in *"cannot answer"*) exit 3 ;; esac
 
 /// NSH-105: a stand-in starship that logs how it was asked: the left is the
 /// directory then `❯` on a line of its own, the right `✘ N` on a failure then
-/// `u@h`, and the character `❯`, or `❮` in vi's normal mode.
+/// `u@h`, and the character `❯`, coloured after a failure, or `❮` in vi's
+/// normal mode, its colour's escape starting as the failure's does.
 const STARSHIP: &str = r#"#!/bin/sh
 echo "$*|$STARSHIP_SHELL|$STARSHIP_CONFIG" >> "$HOME/starship.log"
 status=0; keymap=; kind=left
 for a; do case "$a" in --status=*) status=${a#--status=} ;; --keymap=*) keymap=${a#--keymap=} ;; --right|--profile) kind=right ;; character) kind=char ;; init) kind=init ;; esac; done
 case $kind in
-char) if [ "$keymap" = vicmd ]; then printf '\[\033[1m\]❮\[\033[0m\] '; else printf '❯ '; fi ;;
+char) if [ "$keymap" = vicmd ]; then printf '\[\033[1;38;2;1;2;3m\]❮\[\033[0m\] '; elif [ "$status" != 0 ]; then printf '\[\033[1;38;2;211;116;133m\]❯\[\033[0m\] '; else printf '❯ '; fi ;;
 init) printf '%s\n' 'starship_precmd() { echo PRECMD >> "$HOME/starship.log"; }' 'STARSHIP_PROMPT_COMMAND=$PROMPT_COMMAND; PROMPT_COMMAND=starship_precmd' 'PS1='"'"'$(starship prompt)'"'"'' ;;
 right) [ "$status" != 0 ] && printf '✘ %s ' "$status"; printf 'u@h' ;;
-left) printf ' %s \n❯ ' "${PWD##*/}" ;;
+left) printf ' %s \n' "${PWD##*/}"; if [ "$status" != 0 ]; then printf '\[\033[1;38;2;211;116;133m\]❯\[\033[0m\] '; else printf '❯ '; fi ;;
 esac
 "#;
 
@@ -200,6 +201,8 @@ fn starship_draws_the_prompt_with_neosh_s_config() {
     assert!(screen.contains("✘ 1 u@h"), "{screen}");
     assert!(screen.contains("u@h\x1b8sleep 5; false"), "the whole prompt stays: {screen}");
     assert!(screen.contains("\n❮ "), "vi's normal mode: {screen}");
+    // NSH-139: the prompt and its normal mode part at a character, not inside its colour's escape.
+    assert!(!screen.contains("116;133m"), "{screen}");
     let log = home.starship_log();
     let config = home.0.join(".config/neosh/starship");
     // `sleep 5` takes 5 seconds and some: 5121ms on a busy CI machine.

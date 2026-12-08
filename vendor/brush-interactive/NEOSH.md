@@ -54,7 +54,9 @@ A ninth, `src/input_backend.rs` and `src/reedline/prompt.rs`:
 `InteractivePrompt` has a `vi_normal_prompt`, the prompt as vi's normal
 mode shows it (starship's `❮`, NSH-107). Reedline draws the part both
 share as the prompt and the rest as its mode indicator, so a change of
-mode changes only the end.
+mode changes only the end. They part at a character, never inside an
+escape (NSH-139): after a failure `❯` and `❮` share `ESC[1;38;2;` and
+differ in the colour, whose rest was drawn as text.
 
 A tenth, `src/interactive_shell.rs`: a command bound to a key (`bind -x`)
 runs as in bash (NSH-114): `READLINE_LINE` and `READLINE_POINT` are set

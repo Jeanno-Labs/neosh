@@ -7,14 +7,21 @@ impl InteractivePrompt {
         let Some(normal) = &self.vi_normal_prompt else {
             return self.prompt.len();
         };
-        let mut at = 0;
+        // NSH-139: never inside an escape (`ESC[1;38;2;` shared, the colour
+        // not), which would leave its rest drawn as text.
+        let (mut at, mut esc) = (0, None);
         for ((i, a), b) in self.prompt.char_indices().zip(normal.chars()) {
             if a != b {
-                return i;
+                return esc.unwrap_or(i);
+            }
+            match a {
+                '\x1b' => esc = Some(i),
+                '[' | ';' | '0'..='9' | '?' | ' ' => {}
+                _ => esc = None,
             }
             at = i + a.len_utf8();
         }
-        at
+        esc.unwrap_or(at)
     }
 }
 
