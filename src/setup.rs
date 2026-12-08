@@ -397,7 +397,7 @@ fn install_starship() -> Option<PathBuf> {
 }
 
 /// NSH-127: installs navi, missing, by the installer, as install.sh does
-/// (NSH-61), with the Node 22 it needs; where navi is.
+/// (NSH-61); where navi is.
 /// `NEOSH_INSTALL_NAVI=no` only says how.
 fn install_navi() -> Option<PathBuf> {
     if std::env::var("NEOSH_INSTALL_NAVI").is_ok_and(|v| v == "no") {

@@ -79,6 +79,14 @@ hands a line to another shell. What neosh adds is below.
   bash-completion (`sudo apt install bash-completion`), git, and on macOS
   a Nerd Font without Homebrew. After installing, the program is looked
   for again; not found is a failure, said.
+- NSH-140: navi's installer installs navi's single file for this computer
+  (navi's BIN-5), which needs no Node, so the installer and setup no longer
+  install Node for navi: navi is installed by its installer alone, and no
+  `node` row is shown (amends NSH-61, NSH-127, NSH-130). `--deps node` still
+  installs Node 22 as NSH-130 says. Where navi has no release for the
+  computer, navi's installer installs from source and says it needs Node.
+  `uninstall.sh` removes navi's single file (`~/.local/share/navi-bin`) with
+  navi, as it does navi's checkout.
 - NSH-64: Piped from curl, `install.sh` needs no Rust when there is a
   release for the machine: it downloads `neosh-<target>.tar.gz` for macOS
   (arm64, x86_64) or Linux (x86_64, arm64) from the latest GitHub release

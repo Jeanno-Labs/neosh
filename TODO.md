@@ -22,6 +22,7 @@ Newest asks first. Done items move to the log at the bottom.
 - Low priority (deprioritized 2026-11-09): a Raycast release tag (neoai `raycast-v*`).
 
 ## Done
+- 2026-12-08: navi installs as one file, so the installer and setup no longer install Node for it; `--deps node` still does. `uninstall.sh` removes navi's single file too (NSH-140).
 - 2026-12-08: a folder read late for a hint (a busy machine) is kept for the next keystroke; only one slower than 200ms is skipped for the session, not one over the hint's 5ms (NSH-126). Tests: the hint test types as a person does; the plugins test waits for the prompt (`@ready` in `tests/drive.py`).
 - 2026-12-08: release v0.4.3 (vi mode's prompt after a failure drawn whole, NSH-139).
 - 2026-12-08: in vi mode the prompt after a failure no longer shows `211;116;133m❯`: the prompt and its normal mode's part where they differ, and that was inside the colour's escape (NSH-139).

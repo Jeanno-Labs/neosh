@@ -1,6 +1,6 @@
 #!/bin/sh
-# Puts neosh on your PATH, with what it works with: navi (and the Node it
-# needs), starship, fzf, carapace and bash-completion. It checks the system
+# Puts neosh on your PATH, with what it works with: navi (one file, no Node;
+# NSH-140), starship, fzf, carapace and bash-completion. It checks the system
 # first and says what it found and how it will install what is missing
 # (NSH-128): with Homebrew when there is one, else into ~/.local/bin without
 # sudo (NSH-130). Piped from curl, neosh is the latest release's, its sha256
@@ -209,20 +209,18 @@ how_neosh() {
   fi
 }
 
-# What this run sees to: neosh (unless --deps), navi and the Node it needs,
-# and the extras; git, curl and tar are only looked at.
+# What this run sees to: neosh (unless --deps), navi and the extras; git, curl and tar are only looked at.
 want=
 if [ "$mode" = deps ]; then
   for d in $deps; do
     case $d in
-      navi) have navi || have node || want="$want node" ;;
-      node | starship | fzf | carapace | bash-completion | font) ;;
+      navi | node | starship | fzf | carapace | bash-completion | font) ;;
       *) fail "--deps: $d is not one of navi node starship fzf carapace bash-completion font" ;;
     esac
     want="$want $d"
   done
 else
-  if [ "${NEOSH_INSTALL_NAVI:-yes}" != no ] && ! have navi; then want="node navi"; else want="navi"; fi
+  want=navi
   [ "${NEOSH_INSTALL_EXTRAS:-yes}" = no ] || want="$want starship fzf carapace bash-completion"
 fi
 
@@ -336,9 +334,8 @@ get_node() {
   done
 }
 
+# NSH-140: navi's installer downloads navi's single file, which needs no Node.
 get_navi() {
-  have node || { why="it needs Node 22 or newer, which is not installed"; return 1; }
-  have git || { why="it needs git: $(hint git)"; return 1; }
   step "navi's installer, into $(show "$bin_dir")"
   work=$(scratch "${TMPDIR:-/tmp}") || return 1
   # Fetched whole first: piped, a failed download would run as an empty script and pass.
@@ -543,7 +540,7 @@ if [ -z "$installed" ]; then
   put "$here/target/release/neosh"
 fi
 
-# NSH-61, NSH-130: navi (and Node 22 for it), then the extras.
+# NSH-61, NSH-130: navi, then the extras.
 for t in $want; do get "$t" || true; done
 
 say ""

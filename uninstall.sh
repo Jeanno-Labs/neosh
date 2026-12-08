@@ -24,6 +24,7 @@ src_dir=${NEOSH_SRC:-"$HOME/.local/share/neosh"}
 target="$bin_dir/neosh"
 node_dir="$HOME/.local/share/neosh-node"
 navi_src=${NAVI_SRC:-"$HOME/.local/share/navi"}
+navi_file=${NAVI_BINARY_DIR:-"$HOME/.local/share/navi-bin"}
 clone_marker="$src_dir/.git/neosh-install"
 usage_words='neosh is a bash-compatible shell with navi inside'
 yes='' all=''
@@ -119,6 +120,11 @@ if [ -e "$bin_dir/navi" ]; then
     if [ -f "$navi_src/.git/navi-install" ]; then
       rm -rf "$navi_src"
       say "Removed the checkout navi ran from ($navi_src)."
+    fi
+    # Or the single file it downloaded (NSH-140).
+    if [ -f "$navi_file/.navi-install" ]; then
+      rm -rf "$navi_file"
+      say "Removed navi's program folder ($navi_file)."
     fi
   else
     say "navi kept."

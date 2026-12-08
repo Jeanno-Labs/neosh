@@ -56,9 +56,8 @@ echo "neosh 9.9.9 (stand-in)"'
     serve "https://github.com/jeanno-labs/neosh/releases/latest/download/neosh-$triple.tar.gz" "$b/make/neosh-$triple.tar.gz"
     sum "$b/make/neosh-$triple.tar.gz" >"$b/make/s" && serve "https://github.com/jeanno-labs/neosh/releases/latest/download/neosh-$triple.tar.gz.sha256" "$b/make/s"
   done
-  stub "$b/make" navi.sh "echo \"NAVI-INSTALLER NAVI_BIN_DIR=\$NAVI_BIN_DIR node=\$(node -p process.versions.node 2>/dev/null)\" >> '$log'
-major=\$(node -p process.versions.node 2>/dev/null | cut -d. -f1)
-[ \"\${major:-0}\" -ge 22 ] || { echo 'install.sh: navi needs Node 22 or newer' >&2; exit 1; }
+  # navi's installer puts its single file in place: no Node (NSH-140).
+  stub "$b/make" navi.sh "echo \"NAVI-INSTALLER NAVI_BIN_DIR=\$NAVI_BIN_DIR\" >> '$log'
 mkdir -p \"\$NAVI_BIN_DIR\" && printf '#!/bin/sh\necho navi\n' > \"\$NAVI_BIN_DIR/navi\" && chmod 755 \"\$NAVI_BIN_DIR/navi\"
 echo 'Try it: navi -p \"what is in this directory\"'"
   serve https://raw.githubusercontent.com/Jeanno-Labs/navi/main/navi/install.sh "$b/make/navi.sh"
@@ -138,14 +137,14 @@ chmod 755 \"\$d/\$2\""
   run
   expect "  system           Darwin arm64, macOS 15.1"
   expect "  Homebrew         $b/brew/bin/brew"
-  expect "  node             missing → Homebrew"
+  expect_not "  node "
   expect "  navi             missing → navi's installer, into ~/.local/bin"
   expect "  fzf              missing → Homebrew"
   expect "· Downloading neosh for aarch64-apple-darwin…"
-  expect "BREW install node" "$log"
-  expect "NAVI-INSTALLER NAVI_BIN_DIR=$b/home/.local/bin node=22.11.0" "$log"
+  expect_not "BREW install node" "$log"
+  expect "NAVI-INSTALLER NAVI_BIN_DIR=$b/home/.local/bin" "$log"
   for t in starship fzf carapace bash-completion@2; do expect "BREW install $t" "$log"; done
-  expect "Installed: neosh 9.9.9, node 22.11.0, navi, starship 1.27.0, fzf 0.75.0, carapace, bash-completion."
+  expect "Installed: neosh 9.9.9, navi, starship 1.27.0, fzf 0.75.0, carapace, bash-completion."
   # navi's own "try it" is not shown; neosh first, then ?.
   expect_not "Try it"
   before "  0. export PATH=\"\$HOME/.local/bin:\$PATH\"" "  1. neosh"
@@ -154,8 +153,9 @@ chmod 755 \"\$d/\$2\""
 }
 
 # NSH-130: a Raspberry Pi 4 on Debian bookworm, no Homebrew, apt's Node 18
-# and fzf 0.38: Node from nodejs.org, fzf and carapace from their releases,
-# starship by its installer, all in ~/.local/bin; bash-completion said.
+# and fzf 0.38: fzf and carapace from their releases, starship by its
+# installer, all in ~/.local/bin; bash-completion said. Node is left alone
+# (NSH-140); --deps node gets Node 22 from nodejs.org.
 case_pi() {
   box pi
   STUB_OS=Linux STUB_ARCH=aarch64 STUB_GLIBC=2.36
@@ -174,21 +174,24 @@ case_pi() {
   expect "  sudo             never run; you would need it for: bash-completion"
   expect "  over SSH         yes: fonts and colours are set in the terminal you connect from"
   expect "  neosh            missing → the latest release for aarch64-unknown-linux-gnu"
-  expect "  node             18.19.0, older than 22 → nodejs.org's Node 22, into ~/.local/share/neosh-node"
+  expect_not "  node "
   expect "  fzf              0.38, older than 0.48 → its GitHub release, into ~/.local/bin"
   expect "  carapace         missing → its GitHub release, into ~/.local/bin"
   expect "  bash-completion  missing → not by this installer: sudo apt install bash-completion"
-  expect "· node-v22.9.9-linux-arm64 from nodejs.org, into ~/.local/share/neosh-node"
-  expect "NAVI-INSTALLER NAVI_BIN_DIR=$b/home/.local/bin node=22.9.9" "$log"
+  expect_not "nodejs.org"
+  expect "NAVI-INSTALLER NAVI_BIN_DIR=$b/home/.local/bin" "$log"
   expect "STARSHIP-INSTALLER -y -b $b/home/.local/bin" "$log"
   expect "· fzf 9.9.9 from github.com/junegunn/fzf, into ~/.local/bin"
   expect "· bash-completion is not installed: sudo apt install bash-completion"
-  expect "Installed: neosh 9.9.9, node 22.9.9, navi, starship 1.27.0, fzf 9.9.9, carapace."
+  expect "Installed: neosh 9.9.9, navi, starship 1.27.0, fzf 9.9.9, carapace."
   expect "  bash-completion: sudo apt install bash-completion"
-  [ "$(readlink "$b/home/.local/bin/node")" = "$b/home/.local/share/neosh-node/bin/node" ] || { echo "FAIL pi: node not linked"; failed=1; }
   [ -x "$b/home/.local/bin/fzf" ] || { echo "FAIL pi: no fzf"; failed=1; }
   expect_not "sudo apt install bash-completion" "$log"
   expect_not "Try it"
+  run_args --deps node
+  expect "· node-v22.9.9-linux-arm64 from nodejs.org, into ~/.local/share/neosh-node"
+  expect "· node 22.9.9 is installed."
+  [ "$(readlink "$b/home/.local/bin/node")" = "$b/home/.local/share/neosh-node/bin/node" ] || { echo "FAIL pi: node not linked"; failed=1; }
 }
 
 # x86_64 Linux, no Homebrew and no apt; carapace's release is missing, and
@@ -197,16 +200,15 @@ case_linux() {
   box linux
   STUB_OS=Linux STUB_ARCH=x86_64 STUB_GLIBC=2.39
   printf '%s\n' 'PRETTY_NAME="Fedora Linux 41"' >"$b/os-release"
-  web_node linux-x64
   web_release linux_amd64
   rm "$b/web/github.com_carapace-sh_carapace-bin_releases_download_v9.9.9_carapace-bin_9.9.9_checksums.txt"
   run
   expect "  system           Linux x86_64, Fedora Linux 41, glibc 2.39"
-  expect "  node             missing → nodejs.org's Node 22, into ~/.local/share/neosh-node"
+  expect_not "  node "
   expect "· Downloading neosh for x86_64-unknown-linux-gnu…"
   expect "· carapace was not installed: carapace 9.9.9 has no release for linux_amd64. To try again: curl -fsSL https://raw.githubusercontent.com/jeanno-labs/neosh/main/install.sh | sh -s -- --deps carapace"
   expect "  bash-completion: install bash-completion with your package manager"
-  expect "Installed: neosh 9.9.9, node 22.9.9, navi"
+  expect "Installed: neosh 9.9.9, navi, starship 1.27.0"
   before "Not installed:" "Next:"
 }
 

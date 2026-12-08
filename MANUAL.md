@@ -25,13 +25,11 @@ navi's manual, `navi setup` and `navi usage`. This manual covers the shell.
 - With no release for your machine (or an older glibc), or with `--source`
   (`… | sh -s -- --source`), it builds neosh from source instead, which needs Rust
   (rustup.rs) and git. From a checkout, `./install.sh` always builds the code you have.
-- The programs neosh works with, each when missing: navi (which answers `?`) and the Node 22
-  it needs, starship (the prompt), fzf, carapace and bash-completion. With Homebrew it uses
-  Homebrew. Without, it needs no sudo: Node 22 from nodejs.org into
-  `~/.local/share/neosh-node`, navi's and starship's own installers, and fzf's and carapace's
-  GitHub releases (checksums checked), all into `~/.local/bin`. Node older than 22 and fzf
-  older than 0.48 (as apt's on Debian 12) count as missing. bash-completion without Homebrew
-  needs sudo, so it only says the command (`sudo apt install bash-completion`).
+- The programs neosh works with, each when missing: navi (which answers `?`; one file, no
+  Node needed), starship (the prompt), fzf, carapace and bash-completion. With Homebrew it uses
+  Homebrew. Without, it needs no sudo: navi's and starship's own installers, and fzf's and
+  carapace's GitHub releases (checksums checked), all into `~/.local/bin`. fzf older than 0.48
+  (as apt's on Debian 12) counts as missing. bash-completion without Homebrew needs sudo, so it only says the command (`sudo apt install bash-completion`).
 - `NEOSH_INSTALL_NAVI=no` leaves navi out; `NEOSH_INSTALL_EXTRAS=no` leaves out starship,
   fzf, carapace and bash-completion. One that fails says why and how to try just that one
   again (`… | sh -s -- --deps fzf`); the rest go on.
@@ -118,8 +116,7 @@ navi's manual, `navi setup` and `navi usage`. This manual covers the shell.
   Setup then installs bash-completion@2 (with Homebrew; without, it says the `sudo apt`
   command) and carapace when missing, without asking (see Tab completion).
 - Step 3 of 5, navi: runs `navi setup`, which asks once for the model that answers `?`. With no
-  `navi` installed, it installs navi first, without asking (and Node 22 when yours is missing
-  or older). `NEOSH_INSTALL_NAVI=no` only says how. If the install fails, it says why and how
+  `navi` installed, it installs navi first, without asking. `NEOSH_INSTALL_NAVI=no` only says how. If the install fails, it says why and how
   to try again, and goes on.
 - Step 4 of 5, your login shell: whether terminals should start neosh. No unless you say
   yes; if neosh already is your login shell, it says so and asks nothing.

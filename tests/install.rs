@@ -53,14 +53,18 @@ fn uninstall_sh_all_takes_the_home_back() {
     let bin = home.join(".local/bin");
     let node = home.join(".local/share/neosh-node/bin");
     let navi = home.join(".local/share/navi/.git");
+    // A single-file navi too (NSH-140); only one is there for real.
+    let navi_file = home.join(".local/share/navi-bin");
     let mine = home.join(".local/share/other");
-    for d in [&bin, &node, &navi, &mine, &home.join(".neosh/plugins"), &home.join(".config/neosh/starship"), &home.join(".navi")] {
+    for d in [&bin, &node, &navi, &navi_file, &mine, &home.join(".neosh/plugins"), &home.join(".config/neosh/starship"), &home.join(".navi")] {
         std::fs::create_dir_all(d).unwrap();
     }
     let write = |p: &Path, s: &str| std::fs::write(p, s).unwrap();
     write(&bin.join("neosh"), "neosh is a bash-compatible shell with navi inside");
     write(&bin.join("navi"), "# installed by navi's install.sh");
     write(&navi.join("navi-install"), "");
+    write(&navi_file.join(".navi-install"), "");
+    write(&navi_file.join("navi"), "navi");
     for p in ["starship", "fzf", "carapace", "zoxide"] {
         write(&bin.join(p), p);
     }
@@ -78,13 +82,14 @@ fn uninstall_sh_all_takes_the_home_back() {
         .env_remove("NEOSH_BIN_DIR")
         .env_remove("NEOSH_SRC")
         .env_remove("NAVI_SRC")
+        .env_remove("NAVI_BINARY_DIR")
         .output()
         .unwrap();
     let text = String::from_utf8_lossy(&out.stdout).to_string() + &String::from_utf8_lossy(&out.stderr);
     assert!(out.status.success(), "{text}");
     let left: Vec<String> = std::fs::read_dir(&bin).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
     assert_eq!(left, ["zoxide"], "{text}");
-    for gone in [".local/share/neosh-node", ".local/share/navi", ".neoshrc", ".neosh", ".config/neosh", ".navi"] {
+    for gone in [".local/share/neosh-node", ".local/share/navi", ".local/share/navi-bin", ".neoshrc", ".neosh", ".config/neosh", ".navi"] {
         assert!(!home.join(gone).exists(), "{gone} is still there\n{text}");
     }
     assert!(mine.exists());

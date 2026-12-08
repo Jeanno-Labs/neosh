@@ -40,7 +40,7 @@ builds neosh from source, which needs [Rust](https://rustup.rs) and git. From
 a checkout, `./install.sh` builds the code you have.
 
 What is missing of [navi](https://github.com/Jeanno-Labs/navi#navi-in-the-terminal)
-(with the Node 22 it needs), starship, fzf, carapace and bash-completion is
+(one file, no Node needed), starship, fzf, carapace and bash-completion is
 installed too: with Homebrew when there is one, else into `~/.local/bin`
 without sudo, so a Raspberry Pi works as a Mac does
 (`NEOSH_INSTALL_NAVI=no` and `NEOSH_INSTALL_EXTRAS=no` leave them out). Run
