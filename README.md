@@ -43,8 +43,8 @@ What is missing of [navi](https://github.com/Jeanno-Labs/navi#navi-in-the-termin
 (one file, no Node needed), starship, fzf, carapace and bash-completion is
 installed too: with Homebrew when there is one, else into `~/.local/bin`
 without sudo, so a Raspberry Pi works as a Mac does
-(`NEOSH_INSTALL_NAVI=no` and `NEOSH_INSTALL_EXTRAS=no` leave them out). Run
-the installer again to update; `uninstall.sh` (same URL) removes neosh,
+(`NEOSH_INSTALL_NAVI=no` and `NEOSH_INSTALL_EXTRAS=no` leave them out).
+`neosh --update` updates neosh and navi to their newest releases; `uninstall.sh` (same URL) removes neosh,
 changing your login shell back first. At the end it asks whether neosh
 should be your login shell (no unless you say yes).
 
@@ -138,16 +138,18 @@ a newer brush, rebase that branch onto the new release tag, then update the
 three brush entries.
 A fix that neosh can make from outside brush stays in neosh.
 
-### Cutting a release
+### Releases
 
-Set `version` in `Cargo.toml` (and run `cargo build` so `Cargo.lock`
-follows), commit, then push a tag of that version:
+Every merge to `main` that changes neosh releases it: the newest `v*` tag
+with its last number one higher (`scripts/next-version.sh`), built into
+`neosh --version`. For a new major or minor, set `version` in `Cargo.toml`
+(and run `cargo build` so `Cargo.lock` follows): the next release takes
+it. A tag pushed by hand releases that version:
 
 ```bash
-git tag v0.1.0 && git push origin v0.1.0
+git tag v0.5.0 && git push origin v0.5.0
 ```
 
 `.github/workflows/release.yml` builds neosh for macOS (arm64, x86_64) and
 Linux (x86_64, arm64), and makes a GitHub Release of
 `neosh-<target>.tar.gz` and its `.sha256`, which `install.sh` downloads.
-A tag that is not `Cargo.toml`'s version builds nothing.

@@ -37,9 +37,18 @@ use brush_builtins::ShellBuilderExt as _;
 use brush_interactive::theme::{Role, Theme};
 use brush_interactive::{InputBackend, InteractivePrompt, ReadResult, ShellError, ShellRef};
 
+/// NSH-141: the release's, built in; else Cargo.toml's.
+pub const VERSION: &str = match option_env!("NEOSH_VERSION") {
+    Some(v) => v,
+    None => env!("CARGO_PKG_VERSION"),
+};
+
+const INSTALLER: &str = "https://raw.githubusercontent.com/jeanno-labs/neosh/main/install.sh";
+
 const USAGE: &str = "\
 usage: neosh [-l] [--norc] [-c '<commands>' [name [args…]] | <script> [args…]]
        neosh --setup [--look neosh|starship | --preset <name>] [--theme <name>] [--plugins '<names>'] [--yes]
+       neosh --update
 
 neosh is a bash-compatible shell with navi inside: start a line with ? to
 ask navi, or write a sentence that is not a command.
@@ -49,6 +58,7 @@ ask navi, or write a sentence that is not a command.
   --norc       do not read ~/.neoshrc
   --setup      choose the prompt's look (neosh's own or your starship
                config), its colours, navi's model, the login shell, plugins
+  --update     install the newest neosh and navi
   --version    say which neosh this is";
 
 /// What the command line asked for (NSH-1).
@@ -89,15 +99,51 @@ fn parse_args(argv: &[String]) -> Result<Args, String> {
     Ok(args)
 }
 
+/// NSH-142: the installer, fetched whole first (piped, a failed download
+/// would run as an empty script and pass), run with --update.
+fn update() -> i32 {
+    use std::process::{Command, Stdio};
+    let url = std::env::var("NEOSH_INSTALLER").unwrap_or_else(|_| INSTALLER.to_string());
+    use std::os::unix::fs::DirBuilderExt as _;
+    let nanos = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.subsec_nanos()).unwrap_or(0);
+    let dir = std::env::temp_dir().join(format!("neosh-update-{}-{nanos}", std::process::id()));
+    let script = dir.join("install.sh");
+    // Made new and ours alone: one that was there already could be another user's.
+    let fetched = std::fs::DirBuilder::new().mode(0o700).create(&dir).is_ok()
+        && Command::new("curl")
+            .args(["-fsSL", &url, "-o"])
+            .arg(&script)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .is_ok_and(|s| s.success());
+    let code = if fetched {
+        Command::new("sh").arg(&script).arg("--update").stdin(Stdio::null()).status().ok().and_then(|s| s.code()).unwrap_or(1)
+    } else {
+        eprintln!("neosh: could not download {url}; nothing was installed");
+        1
+    };
+    let _ = std::fs::remove_dir_all(&dir);
+    code
+}
+
 fn main() {
     let argv: Vec<String> = std::env::args().collect();
     if argv.iter().skip(1).any(|a| a == "--version") {
-        println!("neosh {} (brush-core {})", env!("CARGO_PKG_VERSION"), "0.5");
+        println!("neosh {VERSION} (brush-core 0.5)");
         return;
     }
     if argv.iter().skip(1).any(|a| a == "--help" || a == "-h") {
         println!("{USAGE}");
         return;
+    }
+    if argv.get(1).is_some_and(|a| a == "--update") {
+        if argv.len() > 2 {
+            eprintln!("neosh: --update takes nothing more\n{USAGE}");
+            std::process::exit(2);
+        }
+        std::process::exit(update());
     }
     let rc = std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".neoshrc"));
     // NSH-47, NSH-51: setup, then nothing else.
@@ -167,8 +213,8 @@ async fn run(args: Args) -> Result<u8, ShellError> {
         .maybe_shell_args(args.command.as_ref().map(|_| args.rest.iter().skip(1).cloned().collect()))
         .read_commands_from_stdin(from_stdin)
         .maybe_shell_name(Some(if args.command.is_some() { args.rest.first().cloned().unwrap_or_else(|| "neosh".into()) } else { "neosh".into() }))
-        .shell_product_display_str(format!("neosh {}", env!("CARGO_PKG_VERSION")))
-        .shell_version(env!("CARGO_PKG_VERSION").to_string())
+        .shell_product_display_str(format!("neosh {VERSION}"))
+        .shell_version(VERSION.to_string())
         .default_builtins(brush_builtins::BuiltinSet::BashMode);
     if let Some(histfile) = history_file(std::env::var_os("HISTFILE"), std::env::var_os("HOME")) {
         builder = builder.var("HISTFILE", brush_core::ShellVariable::new(histfile.to_string_lossy().into_owned()));

@@ -350,7 +350,7 @@ const SHELL_MANUAL: &str = "NAVI_SHELL_MANUAL";
 pub fn manual_file() -> Option<PathBuf> {
     static FILE: std::sync::OnceLock<Option<PathBuf>> = std::sync::OnceLock::new();
     FILE.get_or_init(|| {
-        let file = std::env::temp_dir().join(format!("neosh-{}-MANUAL.md", env!("CARGO_PKG_VERSION")));
+        let file = std::env::temp_dir().join(format!("neosh-{}-MANUAL.md", crate::VERSION));
         if std::fs::read_to_string(&file).ok().as_deref() != Some(MANUAL) {
             std::fs::write(&file, MANUAL).ok()?;
         }

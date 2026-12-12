@@ -10,6 +10,8 @@
 #   curl -fsSL https://raw.githubusercontent.com/jeanno-labs/neosh/main/install.sh | sh
 #   ./install.sh               from a checkout: builds the code you have
 #   ./install.sh --check       only says what it found and would do
+#   ./install.sh --update      only neosh and navi, newer or not, in a line
+#                              each; `neosh --update` runs this
 #   ./install.sh --deps fzf    only those (navi node starship fzf carapace
 #                              bash-completion font); `neosh --setup` runs this
 #
@@ -69,9 +71,10 @@ case "${1:-}" in
     exit 0 ;;
   --source) source_only=1; shift ;;
   --check) mode=check; shift ;;
+  --update) mode=update; shift ;;
   --deps) mode=deps; shift; deps="$*"; shift $# ;;
 esac
-[ $# -eq 0 ] || fail "unknown option: $1 (try --source, --check, --deps or --uninstall)"
+[ $# -eq 0 ] || fail "unknown option: $1 (try --source, --check, --update, --deps or --uninstall)"
 
 # --- What this system is (NSH-128) ---
 
@@ -219,6 +222,9 @@ if [ "$mode" = deps ]; then
     esac
     want="$want $d"
   done
+elif [ "$mode" = update ]; then
+  want=
+  [ "${NEOSH_INSTALL_NAVI:-yes}" = no ] || want=navi
 else
   want=navi
   [ "${NEOSH_INSTALL_EXTRAS:-yes}" = no ] || want="$want starship fzf carapace bash-completion"
@@ -460,7 +466,7 @@ if [ "$mode" = deps ]; then
   exit "$status"
 fi
 
-check
+[ "$mode" = update ] || check
 
 if [ -e "$target" ] && ! ours; then
   fail "$target already exists and is not neosh. Remove it, or set NEOSH_BIN_DIR to install elsewhere."
@@ -469,9 +475,15 @@ fi
 # Puts the program at $1 in place. Copied to a new name, then moved, so a
 # running neosh is never written over.
 put() {
+  old=
+  ours && old=$("$target" --version 2>/dev/null | awk '{ print $2 }')
   { mkdir -p "$bin_dir" && cp "$1" "$target.new" && chmod 755 "$target.new" && mv -f "$target.new" "$target"; } ||
     fail "could not put neosh in $bin_dir"
-  step "Installed $("$target" --version) to $(show "$target")"
+  if [ "$mode" = update ] && [ -n "$old" ]; then
+    step "Updated neosh $old → $("$target" --version | awk '{ print $2 }')."
+  else
+    step "Installed $("$target" --version) to $(show "$target")"
+  fi
   got="$got, neosh $("$target" --version | awk '{ print $2 }')"
 }
 
@@ -500,12 +512,27 @@ prebuilt() {
   grep -qaF "$usage_words" "$work/neosh" 2>/dev/null || { rm -rf "$work"; fail "$asset holds no neosh; nothing was installed"; }
   # NSH-133: one that cannot run here (a glibc too old) is built from source instead.
   "$work/neosh" --version >/dev/null 2>&1 || { rm -rf "$work"; step "The prebuilt neosh does not run on this system."; return 1; }
+  # NSH-142: the one installed already is left as it is.
+  new=$("$work/neosh" --version | awk '{ print $2 }')
+  if [ "$mode" = update ] && ours && [ "$("$target" --version 2>/dev/null | awk '{ print $2 }')" = "$new" ]; then
+    step "neosh $new is the newest."
+    rm -rf "$work"
+    return 0
+  fi
   put "$work/neosh"
   rm -rf "$work"
 }
 
 # Run from a checkout, build it; piped from curl, use a release if there is one.
-if [ -n "$here" ]; then
+if [ "$mode" = update ]; then
+  # NSH-142: only a release; a build from source is Cargo.toml's version, maybe older.
+  status=0
+  if [ -n "$source_only" ] || ! prebuilt; then
+    step "neosh was not updated: there is no release for this machine. To build it from source: curl -fsSL $self_url | sh -s -- --source"
+    status=1
+  fi
+  installed=1
+elif [ -n "$here" ]; then
   installed=
 elif [ -z "$source_only" ] && prebuilt; then
   installed=1
@@ -538,6 +565,25 @@ if [ -z "$installed" ]; then
   step "Building neosh (the first build takes a minute or two)…"
   (cd "$here" && "$cargo" build --release --quiet) || fail "the build failed in $here"
   put "$here/target/release/neosh"
+fi
+
+# NSH-142: navi's installer, whether navi is there or not, says what it did.
+if [ "$mode" = update ]; then
+  [ -n "$want" ] || exit "$status"
+  step "navi's installer, into $(show "$bin_dir")"
+  work=$(scratch "${TMPDIR:-/tmp}") || exit 1
+  if ! curl -fsSL "$navi_url" -o "$work/navi.sh" 2>/dev/null; then
+    rm -rf "$work"
+    step "navi was not updated: could not download $navi_url"
+    exit 1
+  fi
+  navi_status=0
+  NAVI_BIN_DIR="$bin_dir" sh "$work/navi.sh" </dev/null >"$work/log" 2>&1 || navi_status=1
+  while IFS= read -r line; do [ -z "$line" ] || step "$line"; done <"$work/log"
+  rm -rf "$work"
+  [ "$navi_status" = 0 ] || step "navi was not updated: navi's installer failed. To try again: curl -fsSL $navi_url | sh"
+  [ "$navi_status" = 0 ] || status=1
+  exit "$status"
 fi
 
 # NSH-61, NSH-130: navi, then the extras.
