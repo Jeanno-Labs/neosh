@@ -27,7 +27,7 @@ fn install_sh_checks_the_system_then_installs_on_each_machine() {
 #[test]
 fn install_sh_is_posix_sh() {
     let dir = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let scripts = [dir.join("install.sh"), dir.join("tests/install_test.sh"), dir.join("uninstall.sh")];
+    let scripts = [dir.join("install.sh"), dir.join("tests/install_test.sh"), dir.join("uninstall.sh"), dir.join("scripts/next-version.sh")];
     for script in &scripts {
         let out = Command::new("sh").arg("-n").arg(script).output().unwrap();
         assert!(out.status.success(), "{}: {out:?}", script.display());
@@ -96,4 +96,45 @@ fn uninstall_sh_all_takes_the_home_back() {
     let kept = std::fs::read_dir(&home).unwrap().map(|e| e.unwrap().path()).find(|p| p.to_string_lossy().contains("neosh-uninstalled-")).expect(&text);
     assert!(kept.join(".navi/config.json").exists() && kept.join("neosh/starship").exists() && kept.join(".neoshrc").exists(), "{text}");
     std::fs::remove_dir_all(&home).unwrap();
+}
+
+// NSH-142
+#[test]
+fn neosh_update_runs_the_installer_with_update_and_says_when_it_cannot() {
+    let dir = std::env::temp_dir().join(format!("neosh-update-test-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("install.sh"), "echo \"installer $*\"\nexit 3\n").unwrap();
+    let update = |url: String, more: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_neosh")).arg("--update").args(more).env("NEOSH_INSTALLER", url).output().unwrap()
+    };
+    let ran = update(format!("file://{}/install.sh", dir.display()), &[]);
+    assert_eq!((ran.status.code(), String::from_utf8_lossy(&ran.stdout).as_ref()), (Some(3), "installer --update\n"));
+    let none = format!("file://{}/none.sh", dir.display());
+    let failed = update(none.clone(), &[]);
+    assert_eq!(failed.status.code(), Some(1));
+    assert_eq!(String::from_utf8_lossy(&failed.stderr), format!("neosh: could not download {none}; nothing was installed\n"));
+    assert_eq!(update(none, &["now"]).status.code(), Some(2));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+// NSH-141
+#[test]
+fn a_release_from_main_is_the_newest_tag_one_higher_or_cargo_s_version_when_higher() {
+    let next = |base: &str, tags: &str| {
+        use std::io::Write as _;
+        let mut child = Command::new("sh")
+            .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("scripts/next-version.sh"))
+            .arg(base)
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        child.stdin.take().unwrap().write_all(tags.as_bytes()).unwrap();
+        String::from_utf8_lossy(&child.wait_with_output().unwrap().stdout).trim().to_string()
+    };
+    assert_eq!(next("0.4.4", ""), "0.4.4");
+    assert_eq!(next("0.4.4", "v0.4.3\nv0.4.4\n"), "0.4.5");
+    assert_eq!(next("0.4.4", "v0.4.9\nv0.4.10\nv0.4.2\n"), "0.4.11");
+    assert_eq!(next("0.5.0", "v0.4.10\n"), "0.5.0");
 }

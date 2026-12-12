@@ -81,6 +81,6 @@ When you cannot:
 
 ## Release
 
-Only when asked. Set `version` in `Cargo.toml`, run `cargo build` so
-`Cargo.lock` follows, commit, then push the tag `v<version>`; CI builds and
-publishes it. A tag that is not `Cargo.toml`'s version builds nothing.
+Every merge to `main` that changes neosh is released by CI, the last
+number one higher (NSH-141). Only when asked: a new major or minor is
+`version` in `Cargo.toml`, with `cargo build` so `Cargo.lock` follows.
