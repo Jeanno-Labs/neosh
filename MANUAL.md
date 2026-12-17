@@ -37,7 +37,10 @@ navi's manual, `navi setup` and `navi usage`. This manual covers the shell.
   when piped from curl, it clones the source to `~/.local/share/neosh` (set `NEOSH_SRC` for
   elsewhere).
 - A build from source takes a minute or two the first time.
-- Update: run the installer again.
+- Update: `neosh --update` installs the newest neosh and navi, a line each (`neosh 0.4.5 is
+  the newest.` when there is nothing to do), and touches nothing else. A new release comes
+  out with every change to neosh. `neosh --version` says which one you have. Running the
+  installer again also updates neosh, but not navi when navi is already there.
 - Uninstall: `./uninstall.sh`, or
   `curl -fsSL https://raw.githubusercontent.com/jeanno-labs/neosh/main/uninstall.sh | sh`.
   If neosh is your login shell, it changes it back first (to `/bin/zsh` on macOS,

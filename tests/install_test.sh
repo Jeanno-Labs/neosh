@@ -4,7 +4,7 @@
 # in for on a PATH of only those and the basic tools, and the web served
 # from files. Run by `cargo test` (tests/install.rs); KEEP=1 keeps the files.
 #
-#   sh tests/install_test.sh [case…]     cases: mac pi linux opts oldglibc
+#   sh tests/install_test.sh [case…]     cases: mac pi linux opts oldglibc update
 #   TEST_SH=dash sh tests/install_test.sh  install.sh run by dash, as on Debian
 set -u
 
@@ -98,6 +98,11 @@ web_release() {
 run() {
   (cd "$b/home" && env -i HOME="$b/home" PATH="$PATH" USER=tester NEOSH_LOGIN_SHELL=no NEOSH_OS_RELEASE="$b/os-release" \
     STUB_OS="$STUB_OS" STUB_ARCH="$STUB_ARCH" STUB_GLIBC="${STUB_GLIBC:-}" "$@" sh -s <"$here/install.sh") >"$b/out" 2>&1
+  echo $? >"$b/status"
+}
+run_update() {
+  (cd "$b/home" && env -i HOME="$b/home" PATH="$PATH" USER=tester NEOSH_OS_RELEASE="$b/os-release" \
+    STUB_OS="$STUB_OS" STUB_ARCH="$STUB_ARCH" STUB_GLIBC="${STUB_GLIBC:-}" "$@" sh -s -- --update <"$here/install.sh") >"$b/out" 2>&1
   echo $? >"$b/status"
 }
 run_args() {
@@ -250,7 +255,45 @@ case_oldglibc() {
   expect "Rust is not installed"
 }
 
-cases=${*:-mac pi linux opts oldglibc}
+# NSH-142: --update, piped: neosh and navi only, a line each, nothing asked.
+case_update() {
+  box update
+  STUB_OS=Darwin STUB_ARCH=arm64
+  stub "$b/home/.local/bin" neosh '# neosh is a bash-compatible shell with navi inside
+echo "neosh 9.9.8 (older)"'
+  run_update
+  expect "· Downloading neosh for aarch64-apple-darwin…"
+  expect "· Updated neosh 9.9.8 → 9.9.9."
+  expect "· navi's installer, into ~/.local/bin"
+  expect "· Try it: navi -p"
+  expect "NAVI-INSTALLER NAVI_BIN_DIR=$b/home/.local/bin" "$log"
+  expect_not "checking this system"
+  expect_not "login shell"
+  expect_not "Next:"
+  expect_not "STARSHIP-INSTALLER" "$log"
+  [ "$(cat "$b/status")" = 0 ] || { echo "FAIL update: status $(cat "$b/status")"; failed=1; }
+  run_update
+  expect "· neosh 9.9.9 is the newest."
+  expect_not "Updated neosh"
+  run_update NEOSH_INSTALL_NAVI=no
+  expect_not "navi's installer"
+  [ "$(cat "$b/status")" = 0 ] || { echo "FAIL update: NEOSH_INSTALL_NAVI=no status $(cat "$b/status")"; failed=1; }
+  stub "$b/make" navi.sh 'echo "no release for this computer"; exit 1'
+  serve https://raw.githubusercontent.com/Jeanno-Labs/navi/main/navi/install.sh "$b/make/navi.sh"
+  run_update
+  expect "· no release for this computer"
+  expect "· navi was not updated: navi's installer failed."
+  [ "$(cat "$b/status")" = 1 ] || { echo "FAIL update: a failed navi should exit 1, not $(cat "$b/status")"; failed=1; }
+  # No release for this machine: neosh is left as it is, never built from source.
+  STUB_OS=Linux STUB_ARCH=aarch64 STUB_GLIBC=2.31
+  run_update NEOSH_INSTALL_NAVI=no
+  expect "· neosh was not updated: there is no release for this machine. To build it from source:"
+  expect_not "Building"
+  expect_not "Rust is not installed"
+  [ "$(cat "$b/status")" = 1 ] || { echo "FAIL update: no release should exit 1, not $(cat "$b/status")"; failed=1; }
+}
+
+cases=${*:-mac pi linux opts oldglibc update}
 for c in $cases; do "case_$c"; done
 [ -z "${KEEP:-}" ] || echo "kept in $root"
 [ "$failed" = 0 ] && echo "install.sh: all cases passed ($cases)"

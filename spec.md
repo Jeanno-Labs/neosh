@@ -102,6 +102,26 @@ hands a line to another shell. What neosh adds is below.
   machine of NSH-64, each a tarball of the program, README and LICENSE with
   its sha256. A tag that is not the version builds nothing; a machine whose
   build fails is left out, but not the Mac on arm.
+- NSH-141: Every merge to `main` that changes what neosh is built from
+  (`src`, `vendor`, `Cargo.toml`, `Cargo.lock`, `install.sh`, `MANUAL.md`)
+  releases it as NSH-65 does, tagged with the next version: the newest
+  `v*` tag with its last number one higher, or `Cargo.toml`'s version when
+  that is higher (a new major or minor is set there). Releases run one at a
+  time. The version is built in, so `neosh --version` says the release's;
+  built from source, it says `Cargo.toml`'s. A `v*` tag pushed by hand
+  still releases that version (amends NSH-65: it need not be `Cargo.toml`'s).
+- NSH-142: `install.sh --update` updates neosh and navi, and nothing else:
+  neosh as NSH-64 installs it, except that a download whose version is the
+  one installed is not put in place and says `neosh <version> is the
+  newest.`, and one that replaces another says `Updated neosh <old> →
+  <new>.`; then navi by navi's installer, whether navi is there or not
+  (unless `NEOSH_INSTALL_NAVI=no`), its lines shown. Only a release updates
+  neosh, from a checkout too: with none for the machine it says so and how
+  to build from source. No table of what was found, no extras, no login
+  shell question, no summary. It exits 1 when neosh or navi was not
+  updated. `neosh --update` downloads `install.sh`
+  (`NEOSH_INSTALLER` for another place) and runs it so, exiting with its
+  status.
 - NSH-133: The Linux releases are built on Ubuntu 22.04 (x86_64 and arm64),
   so they need glibc 2.35 or newer, not the 2.39 a 24.04 build needs:
   Debian 12 and Raspberry Pi OS bookworm (glibc 2.36) run them.

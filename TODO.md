@@ -22,6 +22,7 @@ Newest asks first. Done items move to the log at the bottom.
 - Low priority (deprioritized 2026-11-09): a Raycast release tag (neoai `raycast-v*`).
 
 ## Done
+- 2026-12-12: every merge that changes neosh releases it, a version higher, built into `neosh --version`; `neosh --update` (`install.sh --update`) updates neosh and navi and nothing else, saying when each is the newest (NSH-141, NSH-142).
 - 2026-12-08: release v0.4.4 (setup installs navi as one file, without Node, NSH-140).
 - 2026-12-08: navi installs as one file, so the installer and setup no longer install Node for it; `--deps node` still does. `uninstall.sh` removes navi's single file too (NSH-140).
 - 2026-12-08: a folder read late for a hint (a busy machine) is kept for the next keystroke; only one slower than 200ms is skipped for the session, not one over the hint's 5ms (NSH-126). Tests: the hint test types as a person does; the plugins test waits for the prompt (`@ready` in `tests/drive.py`).
